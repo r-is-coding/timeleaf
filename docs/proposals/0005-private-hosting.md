@@ -23,7 +23,7 @@ The reading room is built, but other people's full articles can only go live onc
 ## Order of work (the site stays up throughout)
 
 1. **Owner:** three things in Cloudflare (below). About ten minutes.
-2. **Code (one PR):** a deploy job that builds the private site and uploads it to a Cloudflare Pages project; per-reader paths; a root page listing papers.
+2. **Code (one PR):** a deploy job that builds the private site and uploads it to a Cloudflare Pages project. (Per-reader paths and a root page listing papers come when the friend is onboarded; in this first step *The Loop* stays at the root.)
 3. **Lock it before it holds anything:** Access rules on **both** the project's own `pages.dev` address and its preview addresses. Every Pages project gets a public `pages.dev` address, and without a rule there the private paper would be readable by anyone who guessed it. An automated check then confirms that both addresses answer with the login page, not content.
 4. **Try it:** you log in on your phone at the `pages.dev` address and read an article.
 5. **Switch over:** point timeleaf.ee at Cloudflare Pages, add its Access rule, and check again.
@@ -36,19 +36,24 @@ The reading room is built, but other people's full articles can only go live onc
 Menu names may differ slightly; say if something doesn't match.
 
 1. **Account ID.** dash.cloudflare.com → click **timeleaf.ee** → on the Overview page, right-hand column, copy **Account ID**.
-2. **API token.** Profile icon (top right) → **My Profile → API Tokens → Create Token → Create Custom Token**. Name it `timeleaf-deploy`. Permissions:
-   - Account · **Cloudflare Pages** · Edit
-   - Account · **Access: Apps and Policies** · Edit
-   - Zone · **DNS** · Edit (zone: timeleaf.ee)
+2. **API token.** Profile icon (top right) → **My Profile → API Tokens → Create Token → Create Custom Token**. Name it `timeleaf-deploy`. Exactly these three permissions, checked against Cloudflare's API reference on 2026-11-29 (the reference says "Write" where the dashboard says "Edit"):
+   - Account · **Cloudflare Pages** · Edit: create the Pages project, upload the site, attach the domain
+   - Account · **Access: Apps and Policies** · Edit: the login rule on every address of the site
+   - Account · **Access: Organizations, Identity Providers, and Groups** · Edit: turn on login by a one-time code, which a new Zero Trust organisation does not have
 
-   Create it and copy the token; it is shown once.
+   No DNS permission. An earlier draft of this page asked for Zone · DNS · Edit, but no code changes DNS: the records are changed once, by hand, at the switch-over (runbook, *Switch-over*, step C3).
+
+   Create it and copy the token; it is shown once. Keep it in your password manager: the switch-over needs it again.
 3. **Turn on Zero Trust.** Left menu → **Zero Trust**. Pick any team name, choose the **Free** plan. Cloudflare may ask for a payment card even though the plan costs nothing.
-4. **Give both values to the repository**, from this Claude Code session, so they never appear in chat:
+4. **Give three values to the repository**, from this Claude Code session, so they never appear in chat. Each command asks for the value:
    ```
    ! gh secret set CLOUDFLARE_ACCOUNT_ID -R r-is-coding/timeleaf
    ! gh secret set CLOUDFLARE_API_TOKEN -R r-is-coding/timeleaf
+   ! gh secret set READER_EMAILS -R r-is-coding/timeleaf
    ```
-5. **Tell me the email address you will log in with.** It goes into the Access rule and into `readers/richard/reader.json` (after the repository is private).
+   `READER_EMAILS` is the address you will log in with (several, separated by commas, once there are more readers). It is a secret and not a file because the repository is still public. It becomes the Access rule and is never printed. It goes into `readers/richard/reader.json` only after the repository is private.
+
+Once all three exist, the next push to `main` (or a manual run of *Deploy (Cloudflare, private)*) puts the paper on its `pages.dev` address, behind the login. Everything after that is in [the runbook](../runbook.md), *Switch-over to private hosting*.
 
 ## Costs and limits
 

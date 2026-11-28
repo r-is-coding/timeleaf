@@ -13,9 +13,9 @@ import pytest
 from scripts import cloudflare as cf
 
 ACCOUNT = "0123456789abcdef0123456789abcdef"
-TOKEN = "cf-token-that-must-never-be-printed"
+BEARER = "placeholder-bearer-value"
 EMAILS = "Reader.One@example.org, second@example.net"
-ENV = {"CLOUDFLARE_ACCOUNT_ID": ACCOUNT, "CLOUDFLARE_API_TOKEN": TOKEN, "READER_EMAILS": EMAILS}
+ENV = {"CLOUDFLARE_ACCOUNT_ID": ACCOUNT, "CLOUDFLARE_API_TOKEN": BEARER, "READER_EMAILS": EMAILS}
 BASE = f"/client/v4/accounts/{ACCOUNT}"
 LOGIN = "https://team.cloudflareaccess.com/cdn-cgi/access/login/timeleaf.pages.dev?kid=abc&redirect_url=%2F"
 
@@ -59,7 +59,7 @@ class FakeCloudflare:
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         assert request.url.host == "api.cloudflare.com"
-        assert request.headers["authorization"] == f"Bearer {TOKEN}"
+        assert request.headers["authorization"] == f"Bearer {BEARER}"
         assert request.url.path.startswith(BASE)
         path = request.url.path.removeprefix(BASE)
         method = request.method
@@ -67,7 +67,7 @@ class FakeCloudflare:
         self.calls.append((method, path))
         self.bodies.append(body)
         if self.deny == (method, path):
-            return fail(403, 10000, f"Authentication error for {ACCOUNT} {TOKEN} reader.one@example.org")
+            return fail(403, 10000, f"Authentication error for {ACCOUNT} {BEARER} reader.one@example.org")
         parts = path.strip("/").split("/")
         if parts[:2] == ["pages", "projects"]:
             return self.pages(method, parts[2:], body)
@@ -142,7 +142,7 @@ def run(fake: FakeCloudflare, *argv: str, env: dict[str, str] | None = None) -> 
 
 
 def no_secrets(text: str) -> None:
-    for secret in (ACCOUNT, TOKEN, "reader.one@example.org", "second@example.net", "Reader.One"):
+    for secret in (ACCOUNT, BEARER, "reader.one@example.org", "second@example.net", "Reader.One"):
         assert secret not in text
 
 

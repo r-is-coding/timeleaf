@@ -55,6 +55,6 @@ Consequences:
 
 ## What needs the owner
 
-- The three Cloudflare steps in proposal 0005 (Account ID, API token, Zero Trust), the two `gh secret set` commands, and the login email.
+- The three Cloudflare steps in proposal 0005 (Account ID, API token, Zero Trust), the three `gh secret set` commands (the third, `READER_EMAILS`, is the login email).
 - Add `ANTHROPIC_API_KEY` (still pending; the editor has never run live).
 - Send the questionnaire to the friend once it exists (`docs/onboarding.md`).

@@ -44,7 +44,8 @@ OTP_NAME = "One-time PIN"
 SESSION = "730h"
 # Pages validates a custom domain over HTTP, and Cloudflare's guide says a redirect to Access blocks
 # it (https://developers.cloudflare.com/pages/configuration/debugging-pages/). The static site has
-# nothing under this path, so leaving it public shows nobody anything.
+# nothing under this path, so leaving it public shows nobody anything. The ``overrides`` field is in
+# the API reference; UNVERIFIED: that this exception is enough for validation to pass with Access on.
 ACME_PATH = "/.well-known/acme-challenge/*"
 # The first edition's first reading-room page: the kind of page that must never be public.
 DEEP_PATH = "/read/2026-11-27/1/"

@@ -1,6 +1,6 @@
 # ADR 0001 — Static site on GitHub Pages at timeleaf.ee
 
-- **Status:** Accepted · 2026-11-27
+- **Status:** Accepted · 2026-11-27 · to be superseded by [ADR 0006](0006-cloudflare-pages-behind-access.md) at the switch-over (runbook, *Switch-over*, stage D)
 
 ## Context
 The Loop is one page per week, read by a handful of people. The prototype already emits static HTML. The owner wants it on GitHub, at timeleaf.ee, with no servers to look after.
