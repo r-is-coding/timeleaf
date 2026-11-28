@@ -17,6 +17,8 @@ from pydantic import ValidationError
 
 from timeleaf.models import Capture, Edition
 
+MAX_IMAGES = 30  # pictures kept per item
+
 
 def library_of(reader_dir: Path) -> Path:
     return reader_dir / "library"

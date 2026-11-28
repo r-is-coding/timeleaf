@@ -105,8 +105,12 @@ _VOID5 = re.compile(r"<(embed|source|track|wbr)\b([^>]*?)/?>", re.I)
 
 
 def is_http(url: str) -> bool:
-    parts = urlsplit(url.strip())
-    return parts.scheme in ("http", "https") and bool(parts.netloc)
+    try:
+        parts = urlsplit(url.strip())
+        parts.port  # noqa: B018 - raises ValueError for a malformed port
+    except ValueError:
+        return False
+    return parts.scheme in ("http", "https") and bool(parts.hostname)
 
 
 def parse(html: str) -> lxml.html.HtmlElement:

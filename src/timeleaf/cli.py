@@ -21,6 +21,7 @@ from pydantic import BaseModel
 from timeleaf import readers as rd
 from timeleaf.build.render import SiteConfig, load_editions
 from timeleaf.build.render import build as build_site
+from timeleaf.capture import MAX_IMAGES
 from timeleaf.models import Candidates, Capture, Draft, Edition, Reader, Sources
 from timeleaf.readers import ReaderError, ReaderHome
 from timeleaf.validate import Finding, errors
@@ -305,7 +306,7 @@ def capture(
     reader: ReaderOpt = None,
     readers: ReadersOpt = rd.READERS,
     site: SiteOpt = SITE,
-    max_images: Annotated[int, Opt(help="Pictures kept per item")] = 30,
+    max_images: Annotated[int, Opt(help="Pictures kept per item")] = MAX_IMAGES,
     force: Annotated[bool, Opt(help="Capture again items that are already in the library")] = False,
 ) -> None:
     """Capture the full text and pictures of an edition's pieces into readers/<id>/library/<date>/.
@@ -316,7 +317,7 @@ def capture(
     """
     from timeleaf.capture import edition_folder, library_of
     from timeleaf.capture.library import capture_edition
-    from timeleaf.fetch.http import Http
+    from timeleaf.fetch.http import Http, public_client
 
     home = _home(readers, reader, site)
     if edition_file is None:
@@ -328,7 +329,8 @@ def capture(
     else:
         e = Edition.model_validate_json(edition_file.read_text(encoding="utf-8"))
     folder = edition_folder(library_of(home.dir), e)
-    http = Http(min_interval=0.25)
+    # Only public hosts (an SSRF guard), and no browser User-Agent: a 403 is a no (ADR 0005).
+    http = Http(public_client(), min_interval=0.25, ua_fallback=False)
     try:
         caps = capture_edition(e, folder, http, max_images=max_images, force=force)
     finally:

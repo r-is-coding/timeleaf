@@ -10,20 +10,25 @@ from __future__ import annotations
 import io
 import warnings
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import lxml.html
 from lxml.etree import ParserError
 from PIL import Image, ImageOps
 
+from timeleaf.capture import MAX_IMAGES
 from timeleaf.capture.sanitise import clean_local, is_http, parse
 from timeleaf.fetch.http import Http
 from timeleaf.models import LibraryImage
 
 MAX_BYTES = 10 * 1024 * 1024
 MAX_WIDTH = 1200
-MAX_IMAGES = 30
+
 MAX_PIXELS = 40_000_000  # refuse decompression bombs well before Pillow's own limit
 QUALITY = 80
+FORMATS = ("JPEG", "PNG", "GIF", "WEBP")  # what articles use; no EPS, PSD or other exotic decoders
+SECONDS = 20.0  # per picture, however slowly the server sends it
+MAX_HOST_FAILURES = 2
 
 
 def to_webp(data: bytes, max_width: int = MAX_WIDTH) -> tuple[bytes, int, int] | None:
@@ -31,7 +36,7 @@ def to_webp(data: bytes, max_width: int = MAX_WIDTH) -> tuple[bytes, int, int] |
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
-            with Image.open(io.BytesIO(data)) as src:
+            with Image.open(io.BytesIO(data), formats=FORMATS) as src:
                 if src.width * src.height > MAX_PIXELS:
                     return None
                 src.seek(0)  # the first frame of an animation
@@ -48,7 +53,7 @@ def to_webp(data: bytes, max_width: int = MAX_WIDTH) -> tuple[bytes, int, int] |
                 out = io.BytesIO()
                 clean.save(out, "WEBP", quality=QUALITY, method=4)
                 return out.getvalue(), clean.width, clean.height
-    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError, Image.DecompressionBombWarning):
+    except Exception:  # any picture Pillow cannot handle is simply left out
         return None
 
 
@@ -59,12 +64,18 @@ class ImageStore:
         self.http = http
         self.folder = folder
         self._cache: dict[str, tuple[bytes, int, int] | None] = {}
+        self._host_failures: dict[str, int] = {}
 
     def _get(self, url: str) -> tuple[bytes, int, int] | None:
         if url not in self._cache:
-            got = self.http.get(url, accept="image/*", max_bytes=MAX_BYTES)
+            host = urlsplit(url).hostname or ""
+            if self._host_failures.get(host, 0) >= MAX_HOST_FAILURES:
+                return None  # a host that keeps failing is not asked again in this run
+            got = self.http.get(url, accept="image/*", max_bytes=MAX_BYTES, seconds=SECONDS, retries=1)
             ok = got is not None and got.mime.startswith("image/") and got.mime != "image/svg+xml"
             self._cache[url] = to_webp(got.content) if ok and got is not None else None
+            if got is None:
+                self._host_failures[host] = self._host_failures.get(host, 0) + 1
         return self._cache[url]
 
     def save(self, url: str, file: str, alt: str = "") -> LibraryImage | None:

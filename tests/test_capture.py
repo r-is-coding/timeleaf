@@ -470,6 +470,145 @@ def test_broken_library_files_count_as_missing(tmp_path: Path) -> None:
     assert load_captures(tmp_path) == {}
 
 
+# --------------------------------------------------------------------------- robustness and safety
+
+
+def test_malformed_urls_never_raise(tmp_path: Path) -> None:
+    from timeleaf.capture.sanitise import is_http
+
+    assert not is_http("http://[") and not is_http("https://a:99999/x.png") and not is_http("https:///x")
+    http = mock({})
+    assert http.get("http://[") is None and http.json("http://[") is None
+    body = (
+        '<p>Words.</p><div class="tweet" data-url="http://["><p>t</p></div>'
+        '<p><img src="https://a:99999/x.png" alt="bad port"><img src="http://[/x.png"></p>'
+    )
+    out = sanitise(body, "https://h.example/")
+    assert "Embedded post" not in out and "<img" not in out
+    assert localise('<p><img src="https://a:99999/x.png"></p>', 1, ImageStore(http, tmp_path)) == (
+        "<p></p>",
+        [],
+    )
+
+
+def test_one_bad_item_never_stops_the_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from timeleaf.capture import library
+
+    real = library.build_capture
+
+    def flaky(raw: Any, n: int, *args: Any, **kw: Any) -> Any:
+        if n == 1:
+            raise RuntimeError("secret detail that must not be logged")
+        return real(raw, n, *args, **kw)
+
+    monkeypatch.setattr(library, "build_capture", flaky)
+    caps = capture_edition(edition(URLS[0], URLS[3]), tmp_path, mock(routes()), now=NOW)
+    assert (caps[0].status, caps[0].reason) == ("failed", "RuntimeError")
+    assert caps[1].status == "ok"
+    assert not list(tmp_path.glob(".new-*"))
+
+
+def test_force_never_loses_a_good_capture(captured: tuple[Path, list[Any], list[str]]) -> None:
+    folder, caps, _ = captured
+    before = (folder / "1.json").read_text(encoding="utf-8")
+    again = capture_edition(edition(*URLS), folder, mock({}), now=NOW, force=True)  # every request fails
+    assert again[0] == caps[0] and (folder / "1.json").read_text(encoding="utf-8") == before
+    assert (folder / "1-1.webp").is_file() and (folder / "4-1.webp").is_file()
+    assert not list(folder.glob(".new-*"))
+
+
+def test_no_browser_user_agent_when_asked() -> None:
+    agents: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        agents.append(request.headers["user-agent"])
+        return httpx.Response(403)
+
+    http = Http(
+        httpx.Client(transport=httpx.MockTransport(handler)),
+        min_interval=0,
+        sleep=lambda _s: None,
+        ua_fallback=False,
+    )
+    assert http.get("https://a.example/") is None and http.json("https://a.example/") is None
+    assert len(agents) == 2 and all(a.startswith("timeleaf/") for a in agents)
+    assert not http.health.user_agent_fallback
+
+
+def _guarded(handler: Callable[[httpx.Request], httpx.Response]) -> Http:
+    from timeleaf.fetch.http import guard_public
+
+    client = httpx.Client(
+        transport=httpx.MockTransport(handler), follow_redirects=True, event_hooks={"request": [guard_public]}
+    )
+    return Http(client, min_interval=0, sleep=lambda _s: None, ua_fallback=False)
+
+
+def test_ssrf_guard_refuses_private_addresses_and_odd_ports(monkeypatch: pytest.MonkeyPatch) -> None:
+    import socket
+
+    names = {"pub.example": "93.184.216.34", "inside.example": "10.0.0.5"}
+
+    def fake_getaddrinfo(host: str, *_a: Any, **_k: Any) -> list[Any]:
+        if host not in names:
+            raise socket.gaierror("unknown")
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (names[host], 0))]
+
+    monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
+    reached: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        reached.append(str(request.url))
+        if request.url.path == "/redirect":
+            return httpx.Response(302, headers={"location": "http://169.254.169.254/latest/meta-data"})
+        return httpx.Response(200, headers={"content-type": "text/html"}, content=b"ok")
+
+    http = _guarded(handler)
+    for url in (
+        "http://127.0.0.1/",
+        "http://169.254.169.254/latest/meta-data",
+        "http://[::1]/",
+        "http://inside.example/",
+        "http://nowhere.example/",
+        "https://pub.example:8443/",
+        "https://pub.example/redirect",  # the redirect hop is checked too
+    ):
+        assert http.get(url) is None, url
+    assert reached == ["https://pub.example/redirect"]
+    assert all(f.endswith("(refused address)") for f in http.health.failed)
+    got = http.get("https://pub.example/ok")
+    assert got is not None and got.content == b"ok"
+
+
+def test_pictures_have_one_try_a_deadline_and_failing_hosts_are_skipped(tmp_path: Path) -> None:
+    from timeleaf.fetch.http import public_client
+
+    assert public_client().event_hooks["request"]
+    seen: list[str] = []
+    store = ImageStore(mock({}, seen), tmp_path)
+    for k in range(4):
+        assert store.save(f"https://down.example/{k}.png", f"1-{k + 1}.webp") is None
+    assert seen == ["down.example/0.png", "down.example/1.png"]
+
+    def slow(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, headers={"content-type": "image/png"}, content=iter([b"a", b"b"]))
+
+    http = Http(httpx.Client(transport=httpx.MockTransport(slow)), min_interval=0, sleep=lambda _s: None)
+    assert http.get("https://a.example/x.png", seconds=-1) is None
+    assert http.health.failed == ["https://a.example/x.png (too slow)"]
+
+
+def test_only_common_picture_formats_are_decoded() -> None:
+    eps = b"%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 10 10\nshowpage\n"
+    assert to_webp(eps) is None
+    buf = io.BytesIO()
+    Image.new("RGB", (4, 4)).save(buf, "BMP")
+    assert to_webp(buf.getvalue()) is None
+    gif = io.BytesIO()
+    Image.new("P", (4, 4)).save(gif, "GIF")
+    assert to_webp(gif.getvalue()) is not None
+
+
 # --------------------------------------------------------------------------- command line
 
 
@@ -485,7 +624,7 @@ def test_capture_command(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
         )
     site = str(ROOT / "config/site.json")
     args = ["--readers", str(readers), "--site", site]
-    factory: Callable[..., Http] = lambda **_kw: mock(routes())  # noqa: E731
+    factory: Callable[..., Http] = lambda *_a, **_kw: mock(routes())  # noqa: E731
     monkeypatch.setattr(http_mod, "Http", factory)
 
     r = CliRunner().invoke(app, ["capture", *args])

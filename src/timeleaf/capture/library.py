@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import datetime as dt
+import shutil
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from timeleaf.build.render import contents
-from timeleaf.capture import load_captures
-from timeleaf.capture.images import MAX_IMAGES, ImageStore, localise
+from timeleaf.capture import MAX_IMAGES, load_captures
+from timeleaf.capture.images import ImageStore, localise
 from timeleaf.capture.sanitise import sanitise, word_count
 from timeleaf.capture.sources import MIN_WORDS, Raw, lesswrong, lesswrong_id, substack, substack_slug, web
 from timeleaf.fetch.http import Http
@@ -75,7 +76,9 @@ def capture_edition(
 ) -> list[Capture]:
     """Capture every item of ``e`` that has a link. Items already captured are kept unless ``force``.
 
-    Each item's JSON is written as soon as it is done, so an interrupted run keeps what it has.
+    Each item's JSON is written as soon as it is done, so an interrupted run keeps what it has. A new
+    attempt is prepared in a staging folder and replaces a good capture only if it succeeds, so
+    ``force`` never loses text. One item failing in any way never stops the others.
     """
     now = now or dt.datetime.now(dt.UTC).replace(microsecond=0)
     folder.mkdir(parents=True, exist_ok=True)
@@ -88,16 +91,32 @@ def capture_edition(
         if not url:
             continue
         old = existing.get(x.n)
-        if old and old.url == url and old.status == "ok" and not force:
+        good_old = old is not None and old.url == url and old.status == "ok"
+        if good_old and not force:
+            assert old is not None
             out.append(old)
             continue
-        for stale in folder.glob(f"{x.n}-*.webp"):
-            stale.unlink()
-        if url not in raws:
-            raws[url] = fetch_raw(http, url)
-        c = build_capture(raws[url], x.n, url, store, now, max_images)
-        (folder / f"{x.n}.json").write_text(
-            c.model_dump_json(indent=1) + "\n", encoding="utf-8", newline="\n"
-        )
+        staging = folder / f".new-{x.n}"
+        shutil.rmtree(staging, ignore_errors=True)
+        staging.mkdir()
+        store.folder = staging
+        try:
+            if url not in raws:
+                raws[url] = fetch_raw(http, url)
+            c = build_capture(raws[url], x.n, url, store, now, max_images)
+        except Exception as ex:  # a bug or a hostile page: record the class name only
+            c = Capture(n=x.n, url=url, status="failed", reason=type(ex).__name__, captured=now)
+        if c.status == "ok" or not good_old:
+            for stale in folder.glob(f"{x.n}-*.webp"):
+                stale.unlink()
+            for f in staging.iterdir():
+                f.replace(folder / f.name)
+            (folder / f"{x.n}.json").write_text(
+                c.model_dump_json(indent=1) + "\n", encoding="utf-8", newline="\n"
+            )
+        else:
+            assert old is not None
+            c = old  # the new attempt failed: keep the text we had
+        shutil.rmtree(staging, ignore_errors=True)
         out.append(c)
     return out
