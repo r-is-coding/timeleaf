@@ -90,8 +90,13 @@ DROP_WITH_CONTENT = frozenset(
 REL = "noopener noreferrer"
 
 EMBED_TAGS = frozenset({"iframe", "video", "audio", "object", "embed"})
+# A class token that names an embed: a known service as a whole word or prefix ("youtube-wrap",
+# "twitter-tweet"), or "embed" as a whole word, prefix or suffix ("embed", "embedded-post",
+# "native-video-embed"). Not any class that merely contains the letters "embed".
 _EMBED_CLASS = re.compile(
-    r"^(tweet|twitter|youtube|vimeo|instagram|tiktok|bluesky|spotify|soundcloud|apple-podcast)|embed", re.I
+    r"^(tweet|twitter|youtube|vimeo|instagram|tiktok|bluesky|spotify|soundcloud|apple-podcast|embed|embedded)"
+    r"(-|$)|-embed$",
+    re.I,
 )
 _JUNK_CLASS = re.compile(
     r"^(subscription-widget|subscribe-widget|button-wrapper|captioned-button|share-dialog|post-ufi)", re.I
@@ -217,7 +222,7 @@ def _remote_filter(tag: str, attr: str, value: str) -> str | None:
 
 def _local_filter(tag: str, attr: str, value: str) -> str | None:
     if tag == "img" and attr == "src":
-        return value if _LOCAL_IMAGE.match(value) else None
+        return value if _LOCAL_IMAGE.fullmatch(value) else None
     return _remote_filter(tag, attr, value)
 
 
@@ -226,21 +231,24 @@ def _clean(
     attribute_filter: Callable[[str, str, str], str | None],
     relative: Literal["deny", "pass_through"],
 ) -> str:
-    out = nh3.clean(
-        html,
-        tags=set(TAGS),
-        clean_content_tags=set(DROP_WITH_CONTENT),
-        # "*" replaces ammonia's default attributes for every tag (lang, title): nothing but the list
-        attributes={"*": set(), **{k: set(v) for k, v in ATTRIBUTES.items()}},
-        attribute_filter=attribute_filter,
-        strip_comments=True,
-        link_rel=REL,
-        url_schemes={"http", "https"},
-        url_relative=relative,
-        generic_attribute_prefixes=set(),
-    )
-    out = _A_WITHOUT_HREF.sub(r"\1", out)  # a link whose address was refused is just its words
-    return _IMG_WITHOUT_SRC.sub("", out).strip()
+    def allow_list(h: str) -> str:
+        return nh3.clean(
+            h,
+            tags=set(TAGS),
+            clean_content_tags=set(DROP_WITH_CONTENT),
+            # "*" replaces ammonia's default attributes for every tag (lang, title): nothing but the list
+            attributes={"*": set(), **{k: set(v) for k, v in ATTRIBUTES.items()}},
+            attribute_filter=attribute_filter,
+            strip_comments=True,
+            link_rel=REL,
+            url_schemes={"http", "https"},
+            url_relative=relative,
+            generic_attribute_prefixes=set(),
+        )
+
+    out = _A_WITHOUT_HREF.sub(r"\1", allow_list(html))  # a link whose address was refused is just words
+    out = _IMG_WITHOUT_SRC.sub("", out)
+    return allow_list(out).strip()  # the last word is always the allow-list's, never a regex's
 
 
 def sanitise(html: str, base_url: str) -> str:

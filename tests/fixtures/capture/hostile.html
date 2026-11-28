@@ -7,6 +7,14 @@
 <img src="javascript:alert('src')" alt="no">
 <img src="data:image/png;base64,iVBORw0KGgo=" alt="data">
 <a href="javascript:alert('link')">a javascript link</a>
+<img src="https://cdn.example/b.png" alt="x><script>alert(1)</script>">
+<a href="&#x20;javascript:alert('entity')">an entity-prefixed link</a>
+<a href="   javascript:alert('space')">a space-prefixed link</a>
+<a href="java&#x09;script:alert('tab')">a tab-split link</a>
+<a href="&#106;avascript:alert('decimal')">a decimal-entity link</a>
+<img src="https://cdn.example/c.png" srcset="javascript:alert('srcset') 1x" alt="srcset">
+<a href="//evil.example/path">a protocol-relative link</a>
+<div class="unembedded-note"><p>A note whose class merely contains the letters.</p></div>
 <a href="JaVaScRiPt:alert('link')">a mixed-case javascript link</a>
 <a href="vbscript:msgbox('x')">a vbscript link</a>
 <a href="data:text/html,<script>alert(1)</script>">a data link</a>

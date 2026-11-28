@@ -151,7 +151,8 @@ def test_hostile_html_comes_out_inert() -> None:
     """Scripts, handlers, javascript: links, styles, iframes, svg and friends must all be gone."""
     dirty = (CAPTURE / "hostile.html").read_text(encoding="utf-8")
     out = sanitise(dirty, "https://host.example/p/post")
-    low = out.lower()
+    # the only "script" left is escaped text inside an alt attribute, checked separately below
+    low = out.replace('alt="x&gt;&lt;script&gt;alert(1)&lt;/script&gt;"', 'alt=""').lower()
     for bad in (
         "<script",
         "alert(",
@@ -205,7 +206,17 @@ def test_hostile_html_comes_out_inert() -> None:
     assert "<h2>A headline that is an h1</h2>" in out
     assert "<sup>1</sup>" in out and "same-page link" in out and "#top" not in out
     # images: only http(s) sources and allowed attributes
-    assert re.findall(r"<img[^>]*>", out) == ['<img src="https://cdn.example/a.png" alt="A picture">']
+    assert re.findall(r"<img[^>]*>", out) == [
+        '<img src="https://cdn.example/a.png" alt="A picture">',
+        '<img src="https://cdn.example/b.png" alt="x&gt;<script>alert(1)</script>">'.replace(
+            "<script>alert(1)</script>", "&lt;script&gt;alert(1)&lt;/script&gt;"
+        ),
+        '<img src="https://cdn.example/c.png" alt="srcset">',
+    ]
+    for words in ("an entity-prefixed link", "a space-prefixed link", "a tab-split link", "a decimal-entity"):
+        assert f"\n{words}" in out, words  # the words stay, the javascript: address does not
+    assert 'href="https://evil.example/path"' in out  # protocol-relative: an ordinary https link
+    assert "A note whose class merely contains the letters." in out  # not mistaken for an embed
     # a second pass changes nothing, and the local pass refuses remote images
     assert sanitise(out, "https://host.example/") == out
     assert "<img" not in clean_local(out)
