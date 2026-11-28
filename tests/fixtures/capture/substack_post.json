@@ -1,0 +1,15 @@
+{
+  "id": 9001,
+  "title": "On Small Gardens",
+  "subtitle": "What a polytunnel taught me about patience",
+  "slug": "on-small-gardens",
+  "canonical_url": "https://fieldnotes.example/p/on-small-gardens",
+  "post_date": "2026-11-24T08:00:00.000Z",
+  "audience": "everyone",
+  "publication_id": 5,
+  "cover_image": "https://substack-post-media.s3.amazonaws.com/public/images/leeks_1200x800.png",
+  "publishedBylines": [
+    {"id": 1, "name": "Ada Example", "publicationUsers": [{"publication": {"id": 5, "name": "Field Notes"}}]}
+  ],
+  "body_html": "<h1>Patience</h1><p>This is an invented essay for the tests. It talks about small gardens, the slow work of soil, and why a polytunnel in November is the warmest room on the farm.</p><div class=\"captioned-image-container\"><figure><a class=\"image-link image2\" href=\"https://substackcdn.com/image/fetch/f_auto/https%3A%2F%2Fsubstack-post-media.s3.amazonaws.com%2Fpublic%2Fimages%2Fleeks_1200x800.png\"><div class=\"image2-inset\"><picture><source type=\"image/webp\" srcset=\"https://substackcdn.com/image/fetch/w_424/x.webp 424w\"><img src=\"https://substackcdn.com/image/fetch/f_auto/https%3A%2F%2Fsubstack-post-media.s3.amazonaws.com%2Fpublic%2Fimages%2Fleeks_1200x800.png\" width=\"1456\" height=\"970\" alt=\"A bed of leeks\" class=\"sizing-normal\"></picture></div></a><figcaption class=\"image-caption\">Leeks, in November.</figcaption></figure></div><h2>Soil</h2><p>Soil is mostly patience<a class=\"footnote-anchor\" data-component-name=\"FootnoteAnchorToDOM\" id=\"footnote-anchor-1\" href=\"#footnote-1\" target=\"_self\">1</a>, and a little <a href=\"https://compost.example/guide?utm_source=x\">compost</a>. The rest of this paragraph is here so the word count is comfortably above the minimum.</p><div id=\"youtube2-dQw4w9WgXcQ\" class=\"youtube-wrap\" data-attrs=\"{&quot;videoId&quot;:&quot;dQw4w9WgXcQ&quot;,&quot;startTime&quot;:null}\" data-component-name=\"Youtube2ToDOM\"><div class=\"youtube-inner\"><iframe src=\"https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0\" frameborder=\"0\" allowfullscreen=\"true\"></iframe></div></div><p class=\"button-wrapper\" data-attrs=\"{}\"><a class=\"button primary\" href=\"https://fieldnotes.example/subscribe\"><span>Subscribe now</span></a></p><blockquote><p>The garden is the slowest newspaper.</p></blockquote><div class=\"footnote\"><a class=\"footnote-number\" href=\"#footnote-anchor-1\" id=\"footnote-1\">1</a><div class=\"footnote-content\"><p>And worms.</p></div></div>"
+}

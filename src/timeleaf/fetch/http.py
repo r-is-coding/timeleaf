@@ -9,6 +9,7 @@ import json
 import random
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
 import httpx
@@ -23,6 +24,29 @@ BROWSER_UA = (
 )
 
 RETRY_STATUS = {408, 425, 429, 500, 502, 503, 504}
+
+
+@dataclass(frozen=True)
+class Fetched:
+    content: bytes
+    content_type: str  # as the server sent it, e.g. "text/html; charset=utf-8"
+    url: str  # after redirects
+
+    @property
+    def mime(self) -> str:
+        return self.content_type.split(";")[0].strip().lower()
+
+
+def _read_capped(r: httpx.Response, max_bytes: int | None) -> bytes | None:
+    declared = r.headers.get("content-length", "")
+    if max_bytes is not None and declared.isdigit() and int(declared) > max_bytes:
+        return None
+    buf = bytearray()
+    for chunk in r.iter_bytes():
+        buf += chunk
+        if max_bytes is not None and len(buf) > max_bytes:
+            return None
+    return bytes(buf)
 
 
 class Http:
@@ -75,6 +99,40 @@ class Http:
                     self.health.ok += 1
                     return data
             except (httpx.HTTPError, json.JSONDecodeError) as e:
+                err = type(e).__name__
+            self.sleep(min(2**attempt + random.random(), 20))  # noqa: S311 - jitter, not crypto
+        self.health.failed.append(f"{url[:90]} ({err})")
+        return None
+
+    def get(self, url: str, *, accept: str = "*/*", max_bytes: int | None = None) -> Fetched | None:
+        """GET raw bytes (a web page, an image). Returns None after retries, or when the body is too big.
+
+        A body over ``max_bytes`` is abandoned as soon as it is known to be too big, and is not retried.
+        """
+        err = "no attempt"
+        for attempt in range(self.retries):
+            self._throttle()
+            headers = {"User-Agent": self._ua, "Accept": accept}
+            try:
+                with self.client.stream("GET", url, headers=headers) as r:
+                    if r.status_code == 403 and self._ua == HONEST_UA:
+                        self._ua = BROWSER_UA
+                        self.health.user_agent_fallback = True
+                        err = "HTTP 403"
+                        continue
+                    if r.status_code in RETRY_STATUS:
+                        err = f"HTTP {r.status_code}"
+                    elif r.is_error:
+                        err = f"HTTP {r.status_code}"
+                        break
+                    else:
+                        body = _read_capped(r, max_bytes)
+                        if body is None:
+                            err = "too large"
+                            break
+                        self.health.ok += 1
+                        return Fetched(body, r.headers.get("content-type", ""), str(r.url))
+            except httpx.HTTPError as e:
                 err = type(e).__name__
             self.sleep(min(2**attempt + random.random(), 20))  # noqa: S311 - jitter, not crypto
         self.health.failed.append(f"{url[:90]} ({err})")

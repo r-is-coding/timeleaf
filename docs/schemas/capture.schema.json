@@ -1,0 +1,207 @@
+{
+  "$defs": {
+    "LibraryImage": {
+      "additionalProperties": false,
+      "description": "One picture of a captured piece, converted to WebP and stored next to the item's JSON.",
+      "properties": {
+        "file": {
+          "description": "File name in the edition's library folder",
+          "pattern": "^[0-9]+-(cover|[0-9]+)\\.webp$",
+          "title": "File",
+          "type": "string"
+        },
+        "source": {
+          "description": "Where it was downloaded from",
+          "title": "Source",
+          "type": "string"
+        },
+        "alt": {
+          "default": "",
+          "title": "Alt",
+          "type": "string"
+        },
+        "width": {
+          "exclusiveMinimum": 0,
+          "title": "Width",
+          "type": "integer"
+        },
+        "height": {
+          "exclusiveMinimum": 0,
+          "title": "Height",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "file",
+        "source",
+        "width",
+        "height"
+      ],
+      "title": "LibraryImage",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "``readers/<id>/library/<date>/<n>.json``: the full text of item ``n`` of an edition.\n\nPrivate to the reader (docs/adr/0005-private-reading-room.md): never committed while the\nrepository is public, and never part of the public build.",
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "n": {
+      "description": "The item's number in the edition, as in '6 of 17'",
+      "minimum": 1,
+      "title": "N",
+      "type": "integer"
+    },
+    "url": {
+      "title": "Url",
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "ok",
+        "failed"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Why a capture failed, in a few words",
+      "title": "Reason"
+    },
+    "via": {
+      "anyOf": [
+        {
+          "enum": [
+            "substack",
+            "lesswrong",
+            "web"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Via"
+    },
+    "captured": {
+      "format": "date-time",
+      "title": "Captured",
+      "type": "string"
+    },
+    "title": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Title"
+    },
+    "subtitle": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Subtitle"
+    },
+    "authors": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Authors",
+      "type": "array"
+    },
+    "date": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Publication date, YYYY-MM-DD when known",
+      "title": "Date"
+    },
+    "publication": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Publication"
+    },
+    "paywalled": {
+      "default": false,
+      "description": "Only the free part was captured",
+      "title": "Paywalled",
+      "type": "boolean"
+    },
+    "html": {
+      "default": "",
+      "description": "Sanitised article HTML; images point at local files",
+      "title": "Html",
+      "type": "string"
+    },
+    "cover": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LibraryImage"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "images": {
+      "items": {
+        "$ref": "#/$defs/LibraryImage"
+      },
+      "title": "Images",
+      "type": "array"
+    },
+    "words": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Words",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "n",
+    "url",
+    "status",
+    "captured"
+  ],
+  "title": "Capture",
+  "type": "object"
+}
