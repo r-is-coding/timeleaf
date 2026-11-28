@@ -48,7 +48,7 @@ class Frame:
     width: float
     height: float
     tallest: float  # height of the longest piece
-    lowest: float  # a piece is never shorter than this, so every piece can be seen
+    lowest: float  # a piece is never shorter than this: a round top and a short stem, so it reads as a spire
     w: float  # spire width
     gap: float  # between spires of one section
     group_gap: float  # the most space between sections
@@ -58,10 +58,10 @@ class Frame:
     dot: float  # radius of a snow dot
 
 
-PHONE = Frame(346, 210, 170, 4, 12, 5, 34, 3, (6, 22), 9, 1)
-WIDE = Frame(1120, 320, 288, 8, 36, 12, 96, 12, (10, 38), 10, 1.4)
-ROW = Frame(12, 40, 40, 3, 12, 0, 0, 0, (0, 0), 0, 0)
-STRIP = Frame(0, 24, 24, 2, 6, 2, 7, 0, (0, 0), 0, 0)
+PHONE = Frame(346, 210, 170, 10, 12, 5, 34, 3, (6, 22), 9, 1)
+WIDE = Frame(1120, 320, 288, 24, 36, 12, 96, 12, (10, 38), 10, 1.4)
+ROW = Frame(12, 40, 40, 9, 12, 0, 0, 0, (0, 0), 0, 0)
+STRIP = Frame(0, 24, 24, 5, 6, 2, 7, 0, (0, 0), 0, 0)
 
 # A spire on a wide screen is a link. Links need room: 24 CSS pixels from one to the next (WCAG 2.5.8)
 # at the narrowest width the linked skyline is shown, which is LINKS_FROM minus the page gutters.
