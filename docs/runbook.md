@@ -57,7 +57,7 @@ uv run timeleaf reader remove <id>          # deletes readers/<id>/
 
 **Removing a reader.**
 1. `uv run timeleaf reader remove <id>`, commit, merge. The folder, with every edition, is gone from the current files.
-2. The old commits still contain it. To erase it from history as well: `git filter-repo --path readers/<id> --invert-paths`, force-push, and ask GitHub Support to drop cached views of the old commits. Delete the reader's `candidates-<id>-*` and `preview-<id>-*` workflow artifacts (Actions → the run → Artifacts), or wait for them to expire (90 and 30 days). Also delete their `edition/<id>-*` branches and any `edition-failed` issue comments that name them. Edition pull requests (`refs/pull/N/head` and their descriptions) can only be removed by GitHub Support; for private papers, which publish without pull requests, there are none.
+2. The old commits still contain it. To erase it from history as well: `git filter-repo --path readers/<id> --invert-paths`, force-push, and ask GitHub Support to drop cached views of the old commits. Delete the reader's `preview-<id>-*` workflow artifacts, and any older `candidates-<id>-*` ones (Actions → the run → Artifacts), or wait for them to expire (30 and 90 days). Also delete their `edition/<id>-*` branches and any `edition-failed` issue comments that name them. Edition pull requests (`refs/pull/N/head` and their descriptions) can only be removed by GitHub Support; for private papers, which publish without pull requests, there are none.
 3. Once papers are behind a login: remove their address from the Cloudflare Access policy.
 4. Tell them it is done.
 
@@ -92,7 +92,7 @@ Rotate: create the new key, update the secret, run the workflow with *dry_run*, 
 
 `src/timeleaf/edit/prompt.md` is the same for every reader: the values in [PRINCIPLES.md](PRINCIPLES.md) as instructions, with slots for one reader's profile, notes and sections. Nothing about a particular reader belongs in it (a test checks). What one reader wants goes in their `profile.md` or `notes.md`.
 
-1. Download the last three `candidates-*` artifacts from past runs.
+1. Get candidates for three past weeks. While the repository is public the workflow does not keep them (they hold other people's posts, and public artifacts are downloadable), so run `uv run timeleaf fetch --days 7 -o candidates.json` locally for recent weeks; once the repository is private, the `candidates-*` artifacts come back.
 2. On a branch, for each: `uv run timeleaf edit candidates.json --date <that date> -o /tmp/new-<date>.json`.
 3. Compare with the published edition for that week: validator warnings, item mix, voice. Write down what changed in the PR.
 4. Merge only if it is better on at least two of three and worse on none.
@@ -108,10 +108,10 @@ uv run timeleaf serve -d _private                   # look at it locally
 ```
 
 - **Where it lives.** `readers/<id>/library/<edition-date>/<n>.json` (n = the item's number in the edition) and `<n>-<k>.webp` pictures. The folder is **git-ignored** while this repository is public (DECISIONS.md, note 6). Do not force-add it.
-- **What capture does.** Substack posts (any domain, via `/api/v1/posts/<slug>`), LessWrong posts (GraphQL), anything else with `trafilatura`. HTML is sanitised with an allow-list; embeds become an "Embedded post: <url>" line; pictures become WebP ≤ 1200 px without metadata (at most 30 per item, 10 MB per file). Paid posts keep only the free part. Items already captured are kept; `--force` captures them again; `--max-images N` changes the cap. It prints item numbers and counts only.
+- **What capture does.** Substack posts (any domain, via `/api/v1/posts/<slug>`), LessWrong posts (GraphQL), anything else with `trafilatura`. HTML is sanitised with an allow-list; embeds become an "Embedded post: <url>" line; pictures become WebP ≤ 1200 px without metadata (at most 30 per item, 10 MB per file). Paid posts keep only the free part. Items already captured are kept; `--force` captures them again (a good capture is kept if the new attempt fails); `--max-images N` changes the cap. It prints item numbers and counts only.
 - **When an item fails.** Its page shows the paper's own summary and a link to the original, and the edition links straight to the original. The reason is in `<n>.json` (`"status": "failed"`). Run `capture` again later to retry only the failures.
 - **The public build is unaffected.** `timeleaf build` without `--private` never reads the library; a test checks that its output is identical with and without one. The private build is `noindex`.
-- **In the weekly workflow** `capture` runs after validation with `continue-on-error`, only to prove it works. Nothing is uploaded, committed or deployed. The hosting change (Cloudflare Pages + Access) will store the library privately, remove the `.gitignore` line and deploy `build --private`.
+- **In the weekly workflow** `capture` runs in its own job (`capture`, after the edition job) with read-only permissions and no git credentials, with `continue-on-error`, only to prove it works. Nothing is uploaded, committed or deployed. The hosting change (Cloudflare Pages + Access) will store the library privately, remove the `.gitignore` line and deploy `build --private`.
 - **A writer asks to be left out.** Delete their `<n>.json` and `<n>-*.webp` from the library and rebuild; the edition then links to the original.
 
 ## Changing what an edition "cannot see"
