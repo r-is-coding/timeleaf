@@ -1,0 +1,15 @@
+{
+  "post": {
+    "id": 9002,
+    "title": "The Paid One",
+    "subtitle": null,
+    "slug": "the-paid-one",
+    "canonical_url": "https://ada.substack.com/p/the-paid-one",
+    "post_date": "2026-11-25T08:00:00.000Z",
+    "audience": "only_paid",
+    "cover_image": "https://substack-post-media.s3.amazonaws.com/public/images/cover.png",
+    "publication": {"id": 6, "name": "Ada's Allotment"},
+    "publishedBylines": [{"id": 1, "name": "Ada Example"}],
+    "body_html": "<p>The free part of an invented paid post: a few sentences before the paywall.</p><div class=\"paywall-jump\" data-component-name=\"PaywallToDOM\"></div>"
+  }
+}

@@ -1,0 +1,51 @@
+{% extends "base.html.j2" %}
+{# The reading room: one captured piece in the paper's own typography (private build only).
+   docs/DESIGN.md, "Long-form article"; docs/adr/0005-private-reading-room.md. #}
+{% block title %}{{ title }} · {{ site.publication }}{% endblock %}
+{% block description %}{{ x.item.why or x.item.body }}{% endblock %}
+{% block og_type %}article{% endblock %}
+{% block main %}
+{% set i = x.item %}
+<article class="reading">
+<header class="page-head read-head">
+  <p class="folio">{{ s.title }} · {{ x.n }} of {{ c.count }}</p>
+  {% if i.kicker %}
+  <p class="kicker">{{ i.kicker }}</p>
+  {% endif %}
+  <h1 class="read-title">{{ title }}</h1>
+  {% if cap and cap.subtitle %}
+  <p class="read-sub">{{ cap.subtitle }}</p>
+  {% endif %}
+  {% if byline %}
+  <p class="meta">{{ byline | join(" · ") }}</p>
+  {% endif %}
+  {% if i.why %}
+  <p class="why"><b>Why it is here</b> {{ i.why }}</p>
+  {% endif %}
+</header>
+<div class="page-body">
+<div class="prose">
+{% if cap %}
+{% if cover %}
+<figure class="cover"><img src="{{ cover.file }}" alt="{{ cover.alt }}" width="{{ cover.width }}" height="{{ cover.height }}"></figure>
+{% endif %}
+{{ body }}
+{% else %}
+<p>{{ i.body }}</p>
+<p class="read-out">The full text could not be brought into {{ site.publication }} ({{ reason }}). <a href="{{ i.url }}">Read it on {{ host }}</a></p>
+{% endif %}
+</div>
+<footer class="read-end">
+  {% if cap and cap.paywalled %}
+  <p class="read-paywall">The rest is for paying subscribers of {{ cap.publication or host }}. <a href="{{ i.url }}">Continue on {{ host }}</a></p>
+  {% endif %}
+  <p class="read-original">Original on <a href="{{ i.url }}">{{ host }}</a></p>
+</footer>
+</div>
+</article>
+<nav class="pager" aria-label="Items">
+  {% if prev %}<a href="{{ read_path(e, prev.n) }}" rel="prev">Previous · {{ prev.n }} of {{ c.count }}</a>{% endif %}
+  <a href="{{ edition_path(e) }}#index">Index</a>
+  {% if next %}<a href="{{ read_path(e, next.n) }}" rel="next">Next · {{ next.n }} of {{ c.count }}</a>{% endif %}
+</nav>
+{% endblock %}

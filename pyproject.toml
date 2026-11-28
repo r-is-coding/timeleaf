@@ -8,7 +8,11 @@ dependencies = [
     "anthropic>=1.0",
     "httpx>=0.27",
     "jinja2>=3.1",
+    "lxml>=6.0",
+    "nh3>=0.3.8",
+    "pillow>=13.0.0",
     "pydantic>=2.9",
+    "trafilatura>=2.4.0",
     "typer>=0.12",
 ]
 
@@ -17,6 +21,7 @@ timeleaf = "timeleaf.cli:app"
 
 [dependency-groups]
 dev = [
+    "lxml-stubs>=0.5.1",
     "mypy>=1.13",
     "pytest>=8.3",
     "pytest-cov>=6.0",

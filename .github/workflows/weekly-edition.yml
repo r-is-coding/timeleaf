@@ -109,14 +109,9 @@ jobs:
           echo "EDITION=readers/$READER/editions/$date.json" >> "$GITHUB_ENV"
           uv run timeleaf fetch --reader "$READER" -o candidates.json --days "$DAYS"
 
-      - name: Keep candidates (90 days, never committed)
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: candidates-${{ matrix.reader.id }}-${{ github.run_id }}
-          path: candidates.json
-          retention-days: 90
-          if-no-files-found: ignore
+      # candidates.json holds third-party post bodies, and artifacts of a public repository can be
+      # downloaded by anyone signed in to GitHub, so it is NOT uploaded while this repository is public
+      # (PRINCIPLES value 11). Re-enable a 90-day `candidates-<id>-<run>` artifact once it is private.
 
       - name: Estimate cost (dry run)
         if: env.DRY_RUN == 'true'
@@ -208,3 +203,49 @@ jobs:
             gh issue create --title "Weekly edition failed" --label edition-failed \
               --body "$msg. See docs/runbook.md for what to do."
           fi
+
+  # Reading room (docs/adr/0005-private-reading-room.md). A separate job because it parses hostile
+  # third-party HTML: read-only permissions, no git credentials, no secrets. It captures the full texts
+  # and pictures into the reader's git-ignored capture folder, which is NOT uploaded, committed
+  # or deployed while the repository and timeleaf.ee are public. It only proves capture runs; the log
+  # shows item numbers and counts, never titles. A capture failure never blocks an edition.
+  # TODO(hosting PR): keep the captures in the private store and deploy the private build
+  # behind Cloudflare Access (docs/proposals/0001-feedback-round-1.md, P1 "Pipeline").
+  capture:
+    name: Reading room capture (${{ matrix.reader.id }}, not published)
+    needs: [readers, edition]
+    if: ${{ !cancelled() && inputs.dry_run != true }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        reader: ${{ fromJSON(needs.readers.outputs.readers) }}
+    permissions:
+      contents: read
+    env:
+      READER: ${{ matrix.reader.id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - name: Find this week's edition (on its PR branch, or on main)
+        run: |
+          date=$(date -u +%F)
+          edition="readers/$READER/editions/$date.json"
+          branch="edition/$READER-$date"
+          if git ls-remote --exit-code origin "refs/heads/$branch" > /dev/null; then
+            git fetch --quiet --depth=1 origin "$branch"
+            git checkout FETCH_HEAD -- "$edition"
+          fi
+          test -f "$edition"
+          echo "EDITION=$edition" >> "$GITHUB_ENV"
+      - name: Capture full texts (not uploaded, committed or deployed)
+        run: uv run timeleaf capture "$EDITION" --reader "$READER"

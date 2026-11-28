@@ -58,7 +58,7 @@ See [`docs/PRINCIPLES.md`](PRINCIPLES.md) (values 1–15). They are not repeated
  ┌────────────────────────────────────────────────────────────────────────────┐
  │                                                                            │
  │  weekly-edition.yml (cron Fri 05:00 UTC, or manual)                         │
- │   1. timeleaf fetch   ──► candidates.json ──► uploaded as workflow artifact │
+ │   1. timeleaf fetch   ──► candidates.json (not kept while the repo is public)│
  │   2. timeleaf edit    ──► Claude API (structured output = Edition schema)   │
  │   3. timeleaf validate (schema + editorial rules + URL provenance)          │
  │      └─ on failure: one repair round-trip to Claude, then fail loudly       │
@@ -134,7 +134,7 @@ timeleaf/
 
 `readers/<id>/` holds personal data. While the repository is public, only the owner's folder is in it (DECISIONS review note 6). The public site is built from the primary reader's folder alone; a test checks that nothing of a second reader reaches it.
 
-`_site/` (build output) and `candidates*.json` are git-ignored. Candidates contain long excerpts of other people's posts, including paywalled ones; they are kept as 90-day workflow artifacts, never committed to a public repo.
+`_site/` (build output) and `candidates*.json` are git-ignored. Candidates contain long excerpts of other people's posts, including paywalled ones; they are never committed to a public repo, and are not even kept as workflow artifacts while the repository is public (public artifacts can be downloaded by anyone signed in to GitHub); a 90-day artifact comes back once it is private.
 
 ### 2.4 Components
 
@@ -202,6 +202,9 @@ Template requirements:
 - `<meta>` description, canonical URL, Open Graph tags per edition.
 - Content Security Policy via `<meta http-equiv>` (GitHub Pages cannot set headers): `default-src 'self'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'self' https://formspree.io`.
 - Zero JavaScript in v1.
+
+#### Reading room (`timeleaf capture`, `timeleaf build --private`)
+Full texts and pictures of an edition's pieces, captured into `readers/<id>/library/<date>/` and rendered at `/read/<date>/<n>/` by the private build only. Git-ignored and never deployed while the repository is public. See [ADR 0005](adr/0005-private-reading-room.md) and the runbook's "Reading room".
 
 #### Deploy
 `deploy.yml` on push to `main`: `uv sync` → `timeleaf build` → `actions/upload-pages-artifact` → `actions/deploy-pages`. Custom domain is configured in repo **Settings → Pages** (with Actions-based deploys the `CNAME` file is not used). "Enforce HTTPS" on.

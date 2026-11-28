@@ -236,6 +236,48 @@ class Edition(_Model):
         return [i for s in self.sections for i in s.items]
 
 
+# --------------------------------------------------------------------------- reading room
+
+# Image files are named by the code, never by the source: "<n>-<k>.webp" or "<n>-cover.webp".
+IMAGE_FILE = r"^[0-9]+-(cover|[0-9]+)\.webp$"
+
+
+class LibraryImage(_Model):
+    """One picture of a captured piece, converted to WebP and stored next to the item's JSON."""
+
+    file: str = Field(pattern=IMAGE_FILE, description="File name in the edition's library folder")
+    source: HttpUrlStr = Field(description="Where it was downloaded from")
+    alt: str = ""
+    width: int = Field(gt=0)
+    height: int = Field(gt=0)
+
+
+class Capture(_Model):
+    """``readers/<id>/library/<date>/<n>.json``: the full text of item ``n`` of an edition.
+
+    Private to the reader (docs/adr/0005-private-reading-room.md): never committed while the
+    repository is public, and never part of the public build.
+    """
+
+    schema_version: Literal[1] = 1
+    n: int = Field(ge=1, description="The item's number in the edition, as in '6 of 17'")
+    url: HttpUrlStr
+    status: Literal["ok", "failed"]
+    reason: str | None = Field(default=None, description="Why a capture failed, in a few words")
+    via: Literal["substack", "lesswrong", "web"] | None = None
+    captured: dt.datetime
+    title: str | None = None
+    subtitle: str | None = None
+    authors: list[str] = Field(default_factory=list)
+    date: str | None = Field(default=None, description="Publication date, YYYY-MM-DD when known")
+    publication: str | None = None
+    paywalled: bool = Field(default=False, description="Only the free part was captured")
+    html: str = Field(default="", description="Sanitised article HTML; images point at local files")
+    cover: LibraryImage | None = None
+    images: list[LibraryImage] = Field(default_factory=list)
+    words: int = Field(default=0, ge=0)
+
+
 # --------------------------------------------------------------------------- editor output
 
 
