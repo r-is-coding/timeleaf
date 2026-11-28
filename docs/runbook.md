@@ -97,13 +97,30 @@ Rotate: create the new key, update the secret, run the workflow with *dry_run*, 
 3. Compare with the published edition for that week: validator warnings, item mix, voice. Write down what changed in the PR.
 4. Merge only if it is better on at least two of three and worse on none.
 
+## Reading room
+
+Every piece of an edition, with its pictures, readable inside the paper (PRINCIPLES value 6, [ADR 0005](adr/0005-private-reading-room.md)). It is **private**: captured texts are other people's work and must never be on a public site, in a public repository, in a public workflow artifact or in a log.
+
+```bash
+uv run timeleaf capture [--reader <id>] [readers/<id>/editions/DATE.json]   # default: the latest edition
+uv run timeleaf build --private [--reader <id>]     # writes _private/ (paper + /read/<date>/<n>/ pages)
+uv run timeleaf serve -d _private                   # look at it locally
+```
+
+- **Where it lives.** `readers/<id>/library/<edition-date>/<n>.json` (n = the item's number in the edition) and `<n>-<k>.webp` pictures. The folder is **git-ignored** while this repository is public (DECISIONS.md, note 6). Do not force-add it.
+- **What capture does.** Substack posts (any domain, via `/api/v1/posts/<slug>`), LessWrong posts (GraphQL), anything else with `trafilatura`. HTML is sanitised with an allow-list; embeds become an "Embedded post: <url>" line; pictures become WebP ≤ 1200 px without metadata (at most 30 per item, 10 MB per file). Paid posts keep only the free part. Items already captured are kept; `--force` captures them again; `--max-images N` changes the cap. It prints item numbers and counts only.
+- **When an item fails.** Its page shows the paper's own summary and a link to the original, and the edition links straight to the original. The reason is in `<n>.json` (`"status": "failed"`). Run `capture` again later to retry only the failures.
+- **The public build is unaffected.** `timeleaf build` without `--private` never reads the library; a test checks that its output is identical with and without one. The private build is `noindex`.
+- **In the weekly workflow** `capture` runs after validation with `continue-on-error`, only to prove it works. Nothing is uploaded, committed or deployed. The hosting change (Cloudflare Pages + Access) will store the library privately, remove the `.gitignore` line and deploy `build --private`.
+- **A writer asks to be left out.** Delete their `<n>.json` and `<n>-*.webp` from the library and rebuild; the edition then links to the original.
+
 ## Changing what an edition "cannot see"
 
 The paragraph is written by code. Sources Timeleaf knows about are in the registry in `src/timeleaf/blind.py`: when one becomes readable (X, the EA Forum), change its entry there. Things only one reader would miss go in `blind_spots` in their `reader.json`. Published editions keep the paragraph they were published with.
 
 ## Changing templates or styles
 
-Run `UPDATE_GOLDEN=1 uv run pytest` and review the diff of `tests/golden/` in the PR: it shows exactly what readers will see change.
+Run `UPDATE_GOLDEN=1 uv run pytest` and review the diff of `tests/golden/` in the PR: it shows exactly what readers will see change. `edition-2026-11-27.html` is the public paper; `read-2026-11-27-1.html` is a reading-room page built from an invented capture. Reading-room styles live in `static/read.css`, which only the private build ships, so changing them never changes the public pages.
 
 ## Changing the data model
 

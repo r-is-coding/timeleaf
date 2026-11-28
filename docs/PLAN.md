@@ -203,6 +203,9 @@ Template requirements:
 - Content Security Policy via `<meta http-equiv>` (GitHub Pages cannot set headers): `default-src 'self'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'self' https://formspree.io`.
 - Zero JavaScript in v1.
 
+#### Reading room (`timeleaf capture`, `timeleaf build --private`)
+Full texts and pictures of an edition's pieces, captured into `readers/<id>/library/<date>/` and rendered at `/read/<date>/<n>/` by the private build only. Git-ignored and never deployed while the repository is public. See [ADR 0005](adr/0005-private-reading-room.md) and the runbook's "Reading room".
+
 #### Deploy
 `deploy.yml` on push to `main`: `uv sync` → `timeleaf build` → `actions/upload-pages-artifact` → `actions/deploy-pages`. Custom domain is configured in repo **Settings → Pages** (with Actions-based deploys the `CNAME` file is not used). "Enforce HTTPS" on.
 

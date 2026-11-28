@@ -23,22 +23,25 @@ uv run timeleaf build && uv run timeleaf serve     # http://127.0.0.1:8000
 | `timeleaf fetch -o candidates.json` | Collect the week's candidates (network) |
 | `timeleaf edit candidates.json` | Draft, validate and write an edition with Claude (`--dry-run` estimates the cost) |
 | `timeleaf validate [FILES] [--candidates C]` | Schema + editorial rules + the reader's sections (+ URL provenance, friends and the source cap with candidates) |
-| `timeleaf build` / `serve` | Render `_site/` / serve it locally |
+| `timeleaf build` / `serve` | Render `_site/` (the public paper) / serve it locally |
+| `timeleaf capture [EDITION]` | Save the full text and pictures of an edition's pieces into `readers/<id>/library/` (private, git-ignored) |
+| `timeleaf build --private` | Render `_private/`: the paper plus its reading room (`/read/<date>/<n>/`). Never deploy it publicly |
 | `timeleaf canary` | Check the source endpoints still work |
 | `timeleaf schema` | Regenerate `docs/schemas/` |
 | `timeleaf reader list` / `check [ID]` | Who has a paper / is their folder complete and valid |
 | `timeleaf reader add ID --paper-name NAME` / `remove ID` | Scaffold a reader's folder / delete it |
 
-`fetch`, `edit`, `validate`, `build` and `canary` take `--reader ID`. Without it they use the only reader, or `primary_reader` in `config/site.json`.
+`fetch`, `edit`, `validate`, `capture`, `build` and `canary` take `--reader ID`. Without it they use the only reader, or `primary_reader` in `config/site.json`.
 
 ## Layout
 
 ```
 readers/<id>/      everything about one reader: reader.json (paper name, sections, review mode),
                    profile.md (who they are), sources.json (whom to read), notes.md (their feedback),
-                   editions/ (one JSON file per edition: the source of truth)
+                   editions/ (one JSON file per edition: the source of truth),
+                   library/ (captured full texts for the reading room; git-ignored, see docs/adr/0005)
 config/site.json   the site: domain, indexing, feedback form, primary_reader
-src/timeleaf/      fetch/ · edit/ (prompt.md + Claude call) · validate.py · blind.py · readers.py · build/ (Jinja templates, CSS, fonts)
+src/timeleaf/      fetch/ · edit/ (prompt.md + Claude call) · validate.py · blind.py · readers.py · capture/ (reading room) · build/ (Jinja templates, CSS, fonts)
 tests/             no network; fixtures (an invented second reader) + golden snapshot of edition 1
 docs/              PRINCIPLES.md · PLAN.md · runbook.md · onboarding.md · proposals/ · adr/ · schemas/
 prototype/         the original scripts, frozen for reference
