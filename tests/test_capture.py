@@ -196,6 +196,7 @@ def test_hostile_html_comes_out_inert() -> None:
         href = re.search(r'href="([^"]*)"', a)
         assert href is None or href.group(1).startswith(("https://", "http://"))
     assert '<a href="https://ok.example/page" rel="noopener noreferrer">' in out
+    assert '<a rel="noopener noreferrer">' not in out and "\na javascript link\n" in out  # refused: words only
     assert 'href="https://host.example/relative/path"' in out
     # embeds become a plain line with a link; the h1 becomes an h2; footnote markers stay as numbers
     assert "Embedded post: <a" in out and "https://www.youtube.com/embed/abcdefghijk" in out

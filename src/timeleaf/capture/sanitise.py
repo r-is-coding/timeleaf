@@ -98,6 +98,8 @@ _JUNK_CLASS = re.compile(
 )
 _LOCAL_IMAGE = re.compile(IMAGE_FILE)
 _IMG_WITHOUT_SRC = re.compile(r"<img(?![^>]*\ssrc=)[^>]*>")
+# nh3's output is normalised: a link that lost its href is exactly this, and links cannot nest.
+_A_WITHOUT_HREF = re.compile(rf'<a rel="{REL}">((?:(?!</a>).)*)</a>', re.S)
 _TAG = re.compile(r"<[^>]+>")
 _VOID5 = re.compile(r"<(embed|source|track|wbr)\b([^>]*?)/?>", re.I)
 
@@ -233,6 +235,7 @@ def _clean(
         url_relative=relative,
         generic_attribute_prefixes=set(),
     )
+    out = _A_WITHOUT_HREF.sub(r"\1", out)  # a link whose address was refused is just its words
     return _IMG_WITHOUT_SRC.sub("", out).strip()
 
 
