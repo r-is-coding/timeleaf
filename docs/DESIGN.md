@@ -1,108 +1,165 @@
-# Design: "Edition"
+# Design: "Skyline"
 
-**Status:** Implemented 2026-11-28 (proposal [0003](proposals/0003-design-direction.md), direction B; see [DECISIONS.md](proposals/DECISIONS.md) note 4)
-**Serves:** design values 13–15 and US-1, US-11, US-12 in [PRINCIPLES.md](PRINCIPLES.md)
-**Lives in:** `src/timeleaf/build/static/style.css`, `src/timeleaf/build/templates/`, `contents()` in `src/timeleaf/build/render.py`
+**Status:** Implemented 2026-11-29 (proposal [0004](proposals/0004-skyline.md); decisions in [DECISIONS.md](proposals/DECISIONS.md), round 2). Replaces "Edition" (proposal 0003), keeping its usability rules.
+**Serves:** design values 13–15 and US-1, US-2, US-11, US-12 in [PRINCIPLES.md](PRINCIPLES.md)
+**Research:** [design/research-2026-11.md](design/research-2026-11.md)
+**Lives in:** `src/timeleaf/build/skyline.py` (the drawings), `src/timeleaf/sky.py` (the weather in words), `src/timeleaf/build/render.py` (lengths and sizes), `src/timeleaf/build/templates/`, `src/timeleaf/build/static/` (`style.css`, `read.css`, `sun.js`), `src/timeleaf/fetch/weather.py`
 
-## The idea
+## The principle
 
-A paper is recognised by its rituals, not by its material. So the page keeps the rituals (a masthead, a dateline, a lead story, an index of the whole edition, section openers, a definite end) and draws all of them with only two things: type and rules. There are no boxes, cards, shadows, icons, images or textures. The paper's name is set as a poster in a heavy, high-contrast serif; everything you read is in one calm column of a plain text serif; one vermilion accent marks what is a label, a number or a link. At night the same page becomes a night edition: deep ink-blue paper with cream type, chosen as its own palette. When striking and usable conflict, usable wins.
+**The special element is made of real information, never of decoration.** Three rules follow:
 
-What was taken from the references, as principles rather than looks:
+1. **One signature: the skyline.** Every piece in an edition is a spire, and its height is the piece's real length.
+2. **One tie to the physical world: the sky.** The real weather over the reader's city that week, and the real sun over it now.
+3. **Everything else is quiet.** One ink, one accent, generous space, a small masthead, nothing that moves.
 
-- **Asterisk:** identity carried almost entirely by type at confident sizes on warm paper; a narrow reading column set off-centre with a quiet margin beside it; links as a thin underline; next to no chrome.
-- **Gi Effektivt:** a lot of air; hairline rules on top of each block instead of boxes around them; one colour doing all the work.
+Before adding anything to a page, ask what fact it shows. If the answer is "none", it does not go in.
 
-What is Timeleaf's own: the poster masthead with its double-rule dateline, the numbered index on the cover whose numbers reappear in the margin beside each item, the italic "why it is here" line, and the closed ring before the last words.
+## The skyline
+
+One object, drawn in three places, always on **one shared linear scale per edition**: the longest piece is the full height and every other piece is in proportion. Order is reading order. A gap separates sections. There are no frames, gridlines, legends or colours per section.
+
+| Where | Form | What it tells the reader |
+|---|---|---|
+| **Cover** | The whole week's skyline, wide, standing on one ground line under the week's sky | How big this edition is, and its shape, before reading a word |
+| **Index** | Each row is one link: its own small spire, the headline, the minutes | How long this piece is, and whether it has been read |
+| **Article page** (private build) | A small strip above the article: the whole skyline with this piece in the accent | Where you are in the edition and how much is left |
+
+**Length of a piece** (`length()` in `render.py`), from the best source there is:
+
+1. the word count of the captured text, when the library has a capture (private build). A paid piece's capture is only its free part, so for it the next source comes first;
+2. the reading time the source gave, at 230 words a minute;
+3. the word count of the paper's own summary, so the piece still has a (short) spire. No reading time is shown then: a time is never estimated from a summary.
+
+**Minimum height.** A piece is never drawn lower than a few pixels (4 on the phone cover, 8 on the wide cover, 3 in an index row, 2 in the strip), so a one-minute note next to a two-hour essay can still be seen. This is the only departure from the linear scale.
+
+**The size line** under the cover skyline states the same facts in numbers: "17 pieces · 50,700 words · about 3 h 40 min." Then: "Or five minutes, on this page." (the edition's own text at 230 words a minute). Words are rounded to the nearest hundred from a thousand up; durations to five minutes from an hour up.
+
+**Two drawings of the cover.** Seventeen spires across a phone are too narrow to tap, so the cover carries two SVGs and CSS shows one:
+
+- **Below 600 px: a picture.** `role="img"` with a text summary: "This week's skyline: 17 pieces as spires, taller is longer; the longest is 36 minutes. Behind it, the week's sky over Tartu: grey and wet until Tuesday, then clear and cold." The index rows below are the tap targets. Spires are ink.
+- **From 600 px: links.** Each spire is a link with an accessible name ("Title, 8 minutes"); the whole column above it is the target. At 600 px each link has exactly 24 px to itself (WCAG 2.5.8), more as the page widens. If an edition has so many pieces that the spires would be closer than that, the linked drawing is not made and the picture is shown at every width.
+
+**Read marks without tracking.** An unread piece's spire is the accent; a read one is ink, and its index headline is muted. The browser does this itself with `:visited`: nothing is stored and no script runs. Browsers allow only colour to change there, and only inside the link, which is why each spire sits inside its link. A test checks that the `:visited` rules change nothing but colour.
+
+**The strip on an article page** shows pieces before this one in ink, this one in the accent and the ones still to come in a faint grey. It is one link back to the index, with "Policy desk · 6 of 17 · 9 min" beside it. It sits above the article, never behind or beside the text, and does not follow the reader down the page (lesson from Low-tech Magazine, research section 1).
+
+Everything is inline SVG. There are no `style` attributes anywhere (the Content-Security-Policy is `style-src 'self'`): geometry is in attributes, colours come from classes in `style.css`.
+
+## The sky
+
+When an edition is made, `timeleaf edit` (or `timeleaf weather`) asks Open-Meteo once for the edition's day and the seven before it at the reader's `place`, and stores the answer in the edition file. The build never uses the network, and old editions keep their sky.
+
+**Four states.** Each day is quantised to one of `clear`, `cloudy`, `rain`, `snow` (`quantise()` in `fetch/weather.py`): rain or snow by the WMO weather code, but only if at least 1 mm fell (one drizzly hour would otherwise make every northern autumn day "rain"); otherwise clear if at least half the daylight hours were sunny or the mean cloud cover is under 50%, else cloudy. Unknown input is cloudy. The week's most common state is its **dominant** state (ties go to snow, then rain, then cloudy).
+
+**Behind the cover skyline: one strip per day**, oldest on the left.
+
+| The day | Drawn as |
+|---|---|
+| Cloudy, rain or snow | A tone of ink over the strip (4–14% opacity, darker the less sun there was) |
+| Rain | Slanted hairlines; 14, 9 or 5 px apart for under 2.5 mm, under 7 mm, or more |
+| Snow | Dots; 18, 14 or 9 px apart for under 2 mm, under 6 mm, or more |
+| Any sunshine (from 0.3 h) | A hollow sun, sized by the share of the day's daylight that was sunny |
+| Clear | Nothing but its sun |
+
+**In the dateline: one plain line**, written by code (`week_in_words()` in `sky.py`), never by a model: "Tartu · grey and wet until Tuesday, then clear and cold". A week is told as one run of weather ("clear and cold all week"), or as two with the day the first one ended; one day out of line is ignored, and a week more mixed than that is "mostly" its commonest state. The temperature word comes from the mean daily maximum: freezing (below 0 °C), cold (below 8), cool (below 15), mild (below 23), warm (below 29), hot.
+
+**At the end:** "That is all for this week." and "Sunset in Tartu today: 15:33" (the edition's own day).
+
+**Credit:** the colophon and the about page link "Weather data by Open-Meteo.com" (the data is CC BY 4.0, which requires it wherever the data is shown).
+
+**No weather** (the request failed, or the reader has no `place`): the neutral tint, no strips, no dateline line, no sunset line, no credit. The skyline is unaffected. An edition is never blocked by weather.
+
+## The sun: day and night
+
+The night edition follows the real sun over the reader's city: night after sunset, day after sunrise.
+
+`static/sun.js` is the site's **only script** (about 1.2 KB compressed, no dependencies, served from the site). It reads `data-lat` and `data-lon` from `<html>` (the reader's `place`, rounded to two decimals), computes the sun's elevation for the current instant with the Astronomical Almanac's low-precision formulas, and sets `data-theme="dark"` when the sun is more than 0.833° below the horizon (the standard definition of sunrise and sunset: the sun's radius plus refraction), else `"light"`. It runs once, stores nothing and requests nothing.
+
+- It is loaded as a blocking `<script src>` in `<head>`, so the page is never first painted in the wrong edition.
+- The Content-Security-Policy is `script-src 'self'`: no inline script, no other origin.
+- **With scripts off**, or for a reader without a `place` (no script is emitted), the page follows the device's setting through `prefers-color-scheme`, as before. Value 13's "works without JavaScript" holds: nothing but this choice depends on the script.
+- Tests run the script's function under `node` for Tartu at fixed instants, and check that at the sunrise and sunset minutes stored in edition 1 the computed elevation is within 0.25° of −0.833°.
+
+This is the one exception to value 14's "nothing that moves unless the reader moves it": the thing that moves is the sun.
 
 ## Tokens
 
-### Type
-
-Two families, both SIL OFL 1.1, self-hosted as WOFF2 in `static/fonts/` (licence text in `LICENSE-OFL.txt`). No monospace anywhere.
-
-| Role | Family | Why |
-|---|---|---|
-| Display | **Fraunces** (variable: optical size 9–144, weight 100–900) | One file gives the whole display voice. At optical size 144 and weight 900 it is a nameplate; at headline sizes the same file is a sturdy, slightly soft serif; at 13 px in capitals it makes the labels. It is what makes a screenshot recognisable |
-| Text | **Source Serif 4** (400, 400 italic, 600) | Quiet, wide enough to read at length, good figures. The italic is the voice of the "why" line and the section notes. 600 is declared for long-form articles and is only downloaded by pages that use bold |
-
-Files come from fontsource at pinned versions, latin and latin-ext subsets, each with its `unicode-range`:
-
-- `https://cdn.jsdelivr.net/npm/@fontsource-variable/fraunces@5.3.0/files/fraunces-{latin,latin-ext}-opsz-normal.woff2` (saved as `fraunces-{subset}-opsz-wght.woff2`)
-- `https://cdn.jsdelivr.net/npm/@fontsource/source-serif-4@5.3.1/files/source-serif-4-{latin,latin-ext}-{400-normal,400-italic,600-normal}.woff2`
-
-Scale (rem; 1rem = the reader's browser setting, normally 16 px):
-
-| Token | Size | Face | Used for |
-|---|---|---|---|
-| Masthead | `min(22vw, 260px)`; 13vw / 9.5vw for longer names; wraps if it must | Fraunces 900, opsz 144, line-height .86, tracking −.03em | The paper's name (`h1`) |
-| End | `clamp(3rem, 1.5rem + 8vw, 7.5rem)` | Fraunces 900, opsz 144 | "That is all for this week." |
-| Page title | `clamp(4rem, 2rem + 13vw, 11rem)` | Fraunces 900, opsz 144 | Archive, About, 404 |
-| Section | `clamp(2.5rem, 1.6rem + 4.6vw, 4.5rem)` | Fraunces 800, opsz 144 | Section openers |
-| Lead | `clamp(2.25rem, 1.2rem + 5.2vw, 4.75rem)` | Fraunces 650 | The lead headline |
-| Lede | `clamp(1.375rem, 1rem + 1.6vw, 2rem)` | Fraunces 400, line-height 1.25 | The week in a sentence |
-| Headline | `clamp(1.5rem, 1.25rem + 1.1vw, 1.9375rem)` | Fraunces 600, line-height 1.12 | Item headlines (`h3`) |
-| Body | 1.125rem (18 px) on phones, 1.25rem (20 px) from 720 px; line-height 1.55 | Source Serif 4 400 | Everything you read |
-| Small | 1rem | Source Serif 4 | Source line, why-line, colophon, index total |
-| Label | .875rem (14 px), capitals, tracking .08em | Fraunces 600 | Kickers, dateline, orientation, navigation, reading times |
-
-Headlines use `text-wrap: balance` and running text `text-wrap: pretty`, so headlines do not end on a single short word.
-
 ### Colour
 
-One fixed look for every paper. Ratios are WCAG 2.2 contrast against paper / against wash, and are enforced by `test_palette_meets_wcag_in_both_modes`.
+One ink, one accent. The **paper is tinted by the week's dominant weather**: a class on `<html>` (`tint-clear`, `tint-cloudy`, `tint-wet`, `tint-snow`) selects one of four papers. Cloudy is the neutral one and the fallback. Pages that are not about one edition (archive, about) wear the latest edition's tint.
 
-**Day edition**
+Rules, enforced by `test_every_tint_and_the_night_edition_meet_wcag`:
 
-| Token | Value | On paper | On wash | Used for |
+- **Text (`--ink`, `--muted`) is 7:1 or better (WCAG AAA) on every paper**, day and night.
+- **The accent, where it is text** (kickers, the "Why it is here" label, archive numbers), is **at least 4.5:1 (AA)** on every paper. It is never used for running text.
+- Drawn things that carry meaning (unread spires in `--accent`, the strip's coming pieces in `--faint`) are at least 3:1 (WCAG 1.4.11).
+- `--rule` hairlines are decoration, deliberately under 3:1, and never the only carrier of meaning.
+
+**Day edition.** Contrast against that tint's paper:
+
+| Tint | `--paper` | `--wash` | `--ink` `#17140f` | `--muted` | `--accent` `#b92d14` | `--faint` `#7b827d` | `--rule` |
+|---|---|---|---|---|---|---|---|
+| Clear (pale sky blue) | `#e8f0f5` | `#dbe6ed` | 15.93 | `#4a4f55` 7.17 | 5.28 | 3.42 | `#c2cdd5` 1.40 |
+| Cloudy (neutral, the fallback) | `#eeeeea` | `#e3e3dd` | 15.79 | `#4f4b44` 7.45 | 5.24 | 3.39 | `#cbcbc4` 1.40 |
+| Wet (cool grey-green) | `#e9eeec` | `#dde4e1` | 15.66 | `#4f4b44` 7.39 | 5.19 | 3.36 | `#c3cac6` 1.42 |
+| Snow (snow white) | `#f7f8f9` | `#eceef0` | 17.27 | `#4f4b44` 8.15 | 5.73 | 3.70 | `#d3d6d9` 1.37 |
+
+On `--wash` (form fields, preformatted text) ink is 14.2 or better on every tint; muted and accent stay above 4.5.
+
+**Night edition.** One palette for every week: the same sky, drawn in light on dark.
+
+| `--paper` | `--wash` | `--ink` | `--muted` | `--accent` | `--faint` | `--rule` |
+|---|---|---|---|---|---|---|
+| `#12151c` | `#1c202a` | `#ece5d5` 14.56 | `#b3ad9f` 8.17 | `#ff8a6b` 7.91 | `#626a7a` 3.36 | `#363c4a` 1.65 |
+
+It applies under `data-theme="dark"` (set by `sun.js`), and under `prefers-color-scheme: dark` unless the page carries `data-theme="light"`.
+
+### Type
+
+Two families, both SIL OFL 1.1, self-hosted as WOFF2 in `static/fonts/` (licence text in `LICENSE-OFL.txt`): **Fraunces** (variable: optical size 9–144, weight 100–900) for display and labels, **Source Serif 4** (400, 400 italic, 600) for text. No monospace anywhere. Files come from fontsource at pinned versions (`@fontsource-variable/fraunces@5.3.0`, `@fontsource/source-serif-4@5.3.1`), latin and latin-ext subsets, each with its `unicode-range`.
+
+All sizes are in rem (1rem = the reader's browser setting, normally 16 px). Nothing is below 14 px.
+
+| Token | Phones | From 720 px | Face | Used for |
 |---|---|---|---|---|
-| `--paper` | `#faf7f0` | | | Page |
-| `--wash` | `#f1ecdf` | | | Form fields |
-| `--ink` | `#17140f` | 17.17 (AAA) | 15.57 (AAA) | Text, headlines, heavy rules |
-| `--muted` | `#585146` | 7.32 (AAA) | 6.64 (AA) | Source lines, why-text, colophon, orientation |
-| `--accent` | `#b92d14` | 5.69 (AA) | 5.16 (AA) | Kickers, index numbers, link underline, hover, focus ring, the why rule, the end ring |
-| `--rule` | `#d8d0bf` | 1.43 | | Hairlines between items (decoration only, never the sole carrier of meaning) |
+| Masthead | 2.125rem (34 px) | 2.875rem (46 px) | Fraunces 900, opsz 144, line-height 1 | The paper's name (`h1`); titles of inner pages. Small on purpose: the skyline carries the identity |
+| Article title | 2rem (32 px) | 2.75rem (44 px) | Fraunces 900, line-height 1.06 | The `h1` of a reading-room page |
+| Lead | 1.75rem (28 px) | 2.125rem (34 px) | Fraunces 900, line-height 1.06 | The headline of the piece to start with |
+| Lede | 1.3125rem (21 px) | 1.625rem (26 px) | Source Serif 4, line-height 1.42 / 1.36 | The week in a sentence |
+| Headline | 1.4375rem (23 px) | same | Fraunces 600, line-height 1.15 | Item headlines (`h3`); "That is all for this week." is 1.375rem |
+| **Body** | **1.1875rem (19 px)** | **1.25rem (20 px); 1.3125rem (21 px) for articles** | Source Serif 4 400, **line-height 1.5** | Everything you read |
+| Index row | 1.0625rem (17 px) | same | Source Serif 4, line-height 1.3 | Headlines in the index |
+| Small | .9375rem–1rem (15–16 px) | same | Source Serif 4, `--muted` | Dateline, sources, why-lines, sunset, colophon |
+| Label | .875rem (14 px), capitals, tracking .08em | same | Fraunces 600 | Kickers, section names, navigation |
 
-**Night edition** (`prefers-color-scheme: dark`)
+Reading typography follows the research (section 2): a measure of `66ch` (`--measure`), body 18–20 px on phones and 20–22 px on wide screens, line height 1.5, ragged right (never justified), space between paragraphs (.75em, so paragraph spacing is 1.5 times the line spacing) and no indents. Headlines use `text-wrap: balance`; running text uses `text-wrap: pretty` and `hyphens: auto` (the page has a `lang`). All three degrade to ordinary wrapping.
 
-| Token | Value | On paper | On wash |
-|---|---|---|---|
-| `--paper` | `#10141f` | | |
-| `--wash` | `#191f2e` | | |
-| `--ink` | `#ece5d5` | 14.66 (AAA) | 13.11 (AAA) |
-| `--muted` | `#a8a293` | 7.23 (AAA) | 6.47 (AA) |
-| `--accent` | `#ff8a6b` | 7.97 (AAA) | 7.13 (AAA) |
-| `--rule` | `#333a4d` | 1.62 | |
-
-The night edition is a designed palette: blue-black instead of black, cream instead of white to cut glare, and a warmer, lighter vermilion. It applies under `prefers-color-scheme: dark` unless the page carries `data-theme="light"`, and always under `data-theme="dark"`.
-
-### Space and measure
+### Space
 
 | Token | Value | Used for |
 |---|---|---|
-| `--s1` … `--s6` | 8, 16, 24, 40, 64, 104 px | All vertical rhythm |
-| `--gutter` | 20 px; 40 px from 720 px | Page side padding (never less than the safe-area inset) |
-| `--measure` | 32em | Reading column: about 66 characters at 20 px (40 on a 390 px phone) |
-| `--rail` | 13rem | Left margin for item numbers, from 960 px |
-| Page | max 1120 px | Mastheads, index and rules run the full width; reading stays in the measure |
+| `--s1` … `--s5` | 8, 16, 24, 40, 64 px | Vertical rhythm |
+| `--gutter` | 22 px; 40 px from 720 px | Page side padding (never less than the safe-area inset) |
+| `--measure` | 66ch | The reading column |
+| Page | max 1120 px | The skyline and the index run the full width; reading stays in the measure |
 
-Rules: 4 px ink (masthead top, index top, section openers, the end), 1 px ink (dateline, first item of a section), 4 px double ink (under the dateline), 1 px `--rule` (between items and index lines).
+Rules: 2 px ink (the ground under the skyline, section names, the lead, the end), 1 px `--rule` (between index rows and items).
+
+Breakpoints: 600 px (the linked skyline replaces the picture), 720 px (larger type, dateline beside the name, index in two columns), 960 px (lede and lead story side by side).
 
 ## Components
 
-- **Top navigation.** Site name left, Archive / About / Feed right, in label type. Each link is at least 48 px tall. The current page is marked with `aria-current` and an accent underline.
-- **Masthead.** A 4 px rule, the paper's name on one line filling the width, then the dateline between a hairline and a double rule: edition number, weekday and date, the week covered. Names longer than 9 or 16 characters step down a size and may wrap (class `mid` / `long`), so per-reader paper names fit without scripts.
-- **Lede.** The edition's one-paragraph summary, large, directly under the dateline.
-- **Lead story.** The first item, lifted onto the cover: kicker, a very large headline, then the item as usual. Its number in the rail is in the accent. The first section, further down, continues from item 2.
-- **Index** (`nav`, labelled "In this edition"). The total line reads "18 items · about 6 min here · 3 h 40 min if you open everything". Then every section with its items: number, headline, reading time. Each line is one link (at least 48 px tall) to the item's anchor (`#item-N`). One column on phones; two newspaper columns with a hairline between them from 720 px. The reading time is the linked piece's own and is left out when unknown; it is never estimated from our summary. "Here" is the edition's own text at 230 words a minute; "if you open everything" adds up only items that have both a link and a reading time. Sections without items are skipped, and an edition without items has no cover story or index.
-- **Section opener.** Full-width 4 px rule, the section name in large display type, its note in italic, and the range it covers ("6–8 of 18").
-- **Item.** Orientation ("Policy desk · 4 of 18"), kicker in the accent, headline, source and reading time, body, further links, why-line. From 960 px the orientation moves into the left rail under a large light numeral that matches the index number. Headlines are not underlined; a small drawn arrow in the accent marks one that leaves the paper, and hover or keyboard focus turns it accent-coloured and underlined.
-- **Why-line.** "Why it is here" on every item that has a reason. It is visibly a different voice: italic, muted, one size down, with a label in accent capitals and a 3 px accent rule on its left.
-- **End mark.** A 4 px rule, a closed ring in the accent (the loop, closed), then "That is all for this week." at near-masthead size. Nothing follows it but the colophon.
-- **Colophon.** "What was checked", "What it cannot see" and, when known, "How it was made": small columns, each under its own hairline. Then the pager: previous and next edition, back to the index, all editions.
-- **Archive row.** Edition number (accent) and week in label type; the edition's lede in display type as the link. Hairlines between rows.
-- **Reading room** (`read.html.j2`, `static/read.css`; private build only, [ADR 0005](adr/0005-private-reading-room.md)). One page per item at `/read/<date>/<n>/`: a `.page-head` with the folio ("Front page · 1 of 17"), the kicker, the piece's own title as the `h1` in lead size, its subtitle in lede type, the byline (author · publication · date · reading time) and the why-line; then the article as `.prose`, with the cover picture first when it is not already in the text; then the ring, "Original on <host>" in small type and, for paid posts, "The rest is for paying subscribers of <publication>"; then a pager (previous item, index, next item). A failed capture shows the paper's summary and a link out instead of the article. In the private build, edition titles and index lines open these pages, the "leaves the paper" arrow is dropped from them (`a.in`), and the original becomes a small "original" link in the source line. `read.css` adds what articles need beyond the about page (figures and captions, `h4`, rules, tables, preformatted text in the text face, footnote numbers) and is not shipped in the public build, so the public pages stay byte-for-byte the same.
-- **Long-form article** (`.prose`: the about page and the reading room). Text in the measure at body size; `h2` in Fraunces 650 under a hairline, `h3` smaller without one; paragraphs separated by 1.1em of space, no indents; links underlined in the accent; list markers in the accent; block quotes in italic behind a 3 px accent rule; bold in Source Serif 600; images never wider than the column. An article opens with a `.page-head` (label, then the title in page-title or lead size) and should end with the ring.
+- **Top navigation.** Site name left; Archive, About, Feed right, in label type, muted. Each link is 48 px tall.
+- **Masthead.** The paper's name, small; "No. 1 · 27 November 2026" on the same line (with the weekday from 600 px); the sky line in italic beneath, or beside the date on wide screens. Long paper names wrap.
+- **Cover skyline.** A `figure`: the sky strips, the spires on a 2 px ground line, then the size line as its caption. See *The skyline* and *The sky*.
+- **Lede and lead.** The edition's one-paragraph summary, and the first piece lifted out with "Start here · beat · minutes", its headline, summary and why-line. Side by side from 960 px.
+- **Index** (`nav`, labelled "In this edition" by a heading only screen readers get). Section names over rows; each row is one link at least 52 px tall holding the piece's spire, headline and minutes. Two columns from 720 px. In the public build a row jumps to the piece's summary on the page; in the private build it opens the piece when it was captured.
+- **Sections and items.** The five-minute layer: every piece's summary, on the page. A section opens with its name as a label under a 2 px rule and its note in italic. An item has its orientation ("Policy desk · 6 of 17"), kicker, headline, source and reading time, summary, further links and why-line. A small drawn arrow marks a headline that leaves the paper.
+- **Why-line.** "Why it is here": italic, muted, behind a 2 px accent rule.
+- **The end.** "That is all for this week." and the day's sunset, centred. Then the colophon (what was checked, what the edition cannot see, how it was made, the sky and its credit) and the pager.
+- **Article page** (`read.html.j2`, `static/read.css`; private build only, [ADR 0005](adr/0005-private-reading-room.md)). The strip; then kicker, the piece's own title as `h1`, subtitle, byline (author · publication · date), why-line; the article as `.prose` with its pictures; "Original on <host>" in small type (and, for paid posts, "The rest is for paying subscribers of …"); two cards for the previous and next piece with their reading times, the next one filled; and "11 pieces left · about 2 h 20 min", or "That is all for this week." after the last piece. A failed capture shows the paper's summary and a link out instead of the article.
+- **Inner pages** (archive, about, 404). A small title under the label, then the same reading column.
 
 ## Usability rules
 
@@ -110,27 +167,32 @@ These are not negotiable. When a design idea breaks one, the idea goes.
 
 | Rule | Target | How it is met |
 |---|---|---|
-| Body text | ≥ 18 px on phones; 60–72 characters a line on wide screens | 1.125rem / 1.25rem; `--measure: 32em` |
-| Contrast | WCAG 2.2 AA for all text in both modes, AAA for body text | Tables above; checked by a test |
-| Tap targets | ≥ 44 × 44 px for navigation and index links | 48 px minimum height on nav, index and pager links; 44 px on further links |
-| Weight | ≤ 150 KB transferred per page including fonts; no layout shift | The edition page is about 119 KB: HTML 7 KB and CSS 4 KB gzipped, three font files 107 KB (Fraunces 67, Source Serif regular 20 and italic 20). The two fonts used above the fold are preloaded; fallback faces are size-adjusted to the web fonts' average character width so text wraps the same before and after they arrive; line heights are fixed |
-| JavaScript | None | The Content-Security-Policy says `script-src 'none'` |
-| Motion | None unless the reader starts it | No transitions or animations; `prefers-reduced-motion` is honoured anyway |
-| Structure | One `h1`, semantic headings, skip link, visible focus, `lang`, labelled index | `h1` is the paper's name; lead, index and sections are `h2`; items are `h3`; 3 px accent focus ring; the index is a `nav` with ordered lists |
-| Links | Recognisable without colour alone | Underlined in running text; headlines are marked by position, size and the arrow, and gain an underline on hover and focus |
-| Privacy | Nothing from other servers | Fonts and styles are served from the site; no inline styles or scripts (strict CSP) |
+| Body text | ≥ 18 px on phones; about 66 characters a line | 1.1875rem / 1.25rem / 1.3125rem; `--measure: 66ch` |
+| Contrast | 7:1 for all text on every tint and at night; accent text ≥ 4.5:1 | Tables above; checked by a test on every tint |
+| Tap targets | ≥ 44 × 44 px for navigation and index links | 48 px navigation and pager; 52 px index rows; 64 px previous / next cards; cover spires are links only where each has 24 px (WCAG 2.5.8) and the index is beside them |
+| Weight | ≤ 150 KB transferred for the cover including fonts | About 122 KB: HTML 9 KB, CSS 5 KB and `sun.js` 1 KB compressed, three font files 107 KB (Fraunces 67, Source Serif regular 20 and italic 20). A test adds these up. The cover sets its strong text in the display face so the semibold text face is not downloaded |
+| JavaScript | One script, `static/sun.js`, and the page works without it | `script-src 'self'`; a test allows exactly that one `<script src>` and no inline handlers |
+| Motion | None | No transitions, animations, sticky or fixed elements; a test checks the stylesheets |
+| Text spacing | Nothing clips under WCAG 1.4.12's wider spacing | No box that holds text has a fixed height or hides overflow; a test checks the stylesheets |
+| Structure | One `h1`, semantic headings, skip link, visible focus, `lang`, labelled navigation | 3 px accent focus ring; the cover picture has a text alternative; linked spires have names |
+| Links | Recognisable without colour alone | Underlined in running text; headlines by position and the arrow, underlined on hover and focus. Read marks use colour only, and say nothing a reader needs: the same pieces are all still listed |
+| Privacy | Nothing from other servers; nothing stored | Fonts, styles and the script are served from the site; no inline styles or scripts; read marks are the browser's own `:visited` |
 
-Known limits: the fallback faces are matched against Georgia, so on devices without it (most Android phones) a slow first load can re-wrap text once when the fonts arrive. Editions that need latin-ext characters download an extra 60 KB Fraunces subset and would pass the 150 KB target.
+## What is deliberately left out
 
-## Screens
+- **Motion.** Page-turn transitions and a scroll-driven position marker are possible without JavaScript. Both are left out: the brief says static.
+- **Colour per section, finials, legends, section labels under the cover skyline.** Each needs explaining; the skyline should not. The index right below names the sections.
+- **A sticky strip.** The article strip stays at the top of the page; it never covers or follows the text.
+- **Live weather.** The sky is the week the edition covers, fetched once. Nothing is fetched in the browser.
+- **Storing what was read.** Read marks are the browser's own; Timeleaf never learns them, so they do not follow a reader from phone to laptop.
+- **A typeface change.** Fraunces and Source Serif 4 stay (decision Q13); only the masthead shrank.
+- **Tints at night.** The night edition has one palette; the week's weather still shows in its sky strips.
 
-Edition 1, rendered at review on 2026-11-28.
+## Known limits
 
-| | |
-|---|---|
-| Front page, day | ![Front page, day](design/screens/desktop-front-day.png) |
-| Front page, night edition | ![Front page, night](design/screens/desktop-front-night.png) |
-| Items with numerals and why-lines | ![Items](design/screens/desktop-items-day.png) |
-| Phone (390 px), day | ![Phone](design/screens/phone-front-day.png) |
-| Archive | ![Archive](design/screens/desktop-archive-day.png) |
-| About | ![About](design/screens/desktop-about-day.png) |
+- The fallback faces are matched against Georgia, so on devices without it (most Android phones) a slow first load can re-wrap text once when the fonts arrive.
+- Editions that need latin-ext characters download an extra 59 KB Fraunces subset and would pass the 150 KB target.
+- The sun script decides once, when a page loads. A page left open across sunset changes edition at the next page load.
+- In the public build, index rows and cover spires jump to the piece's summary on the same page, so a "read" mark there means "visited on this page", not "read at its source".
+- Between 600 and 720 px the linked cover spires are 18 px wide in a 24 px column: enough for the spacing rule, and the index rows remain the comfortable target.
+- The screenshots in `docs/design/screens/` still show the previous design until they are retaken.
