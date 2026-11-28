@@ -42,20 +42,19 @@ This page is the outcome of the review. Where it differs from a proposal's text,
 | Q13 | Typeface | Keep Fraunces and Source Serif, with a much smaller masthead |
 | Q14 | Weather sets the paper's tint? | Yes |
 | Q15 | *The Loop*'s city | **Tartu, Estonia** |
-| Q16 | Move behind a login now (0005)? | **No** |
-| Q17 | No public page at all? | No: **everything stays public for now** |
+| Q16 | Move behind a login now (0005)? | **Yes** (the owner first said no, then chose private the same day, so that every article can be read inside the site) |
+| Q17 | No public page at all? | Accepted: the whole site is behind the login for now |
 | New | Day or night edition | **Follows the real sun over the reader's city**: night edition after sunset, day edition after sunrise |
 
 Consequences:
 
-1. **0004 (Skyline) is accepted and built now, on the public site.**
-2. **0005 (private hosting) is on hold.** The reading room stays built but switched off: other writers' full articles and pictures are never published on a public site (value 11). On the public site every piece still opens at its original address. Reading inside Timeleaf goes live when the site, or only its reading room, goes behind a login.
-3. **Real lengths without republishing.** The pipeline still captures each piece when an edition is made, only to count its words. The count is stored in the edition file; the captured text is discarded.
-4. **One small script, as an enhancement.** A static page cannot know the time, so following the sun needs JavaScript. One small script, served from the site itself, works out whether the sun is above the horizon at the reader's city and sets the day or night edition. With scripts off, the page follows the device's light or dark setting, as before. The Content-Security-Policy changes from `script-src 'none'` to `script-src 'self'`. PRINCIPLES value 13 keeps "works without JavaScript"; value 14's "nothing that moves unless the reader moves it" gains this one exception, because the thing that moves is the sun.
-5. **Automatic publishing still waits** (review note 1): the site is public, so *The Loop* stays on pull-request approval.
+1. **0004 (Skyline) is accepted and built now.**
+2. **0005 (private hosting) is accepted.** The whole site moves behind a login on Cloudflare, and every piece is read inside Timeleaf. Other writers' full articles and pictures are never published on a public page (value 11); that is why reading inside the site requires the login. One simplification for this first step: *The Loop* stays at the site's root. Per-reader paths arrive when the friend is onboarded.
+3. **One small script, as an enhancement.** A static page cannot know the time, so following the sun needs JavaScript. One small script, served from the site itself, works out whether the sun is above the horizon at the reader's city and sets the day or night edition. With scripts off, the page follows the device's light or dark setting, as before. The Content-Security-Policy changes from `script-src 'none'` to `script-src 'self'`. PRINCIPLES value 13 keeps "works without JavaScript"; value 14's "nothing that moves unless the reader moves it" gains this one exception, because the thing that moves is the sun.
+4. **Automatic publishing** (Q8) switches on once the site is behind the login; until the switch-over, editions still arrive as pull requests.
 
 ## What needs the owner
 
-- Cloudflare is ready (DNS moved 2026-11-28). The login step in proposal 0005 is on hold until the owner wants reading inside the site.
+- The three Cloudflare steps in proposal 0005 (Account ID, API token, Zero Trust), the two `gh secret set` commands, and the login email.
 - Add `ANTHROPIC_API_KEY` (still pending; the editor has never run live).
 - Send the questionnaire to the friend once it exists (`docs/onboarding.md`).
