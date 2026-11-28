@@ -1,6 +1,6 @@
 # Proposal 0005 — Private hosting: the paper behind a login
 
-**Status:** On hold 2026-11-29: the owner keeps everything public for now, see [DECISIONS.md](DECISIONS.md) · **Date:** 2026-11-28 · **Author:** Claude (Fable 5.2)
+**Status:** Accepted 2026-11-29, see [DECISIONS.md](DECISIONS.md) (first step keeps *The Loop* at the site root)
 **Carries out:** proposal 0002 phase 2 and [DECISIONS](DECISIONS.md) notes 1 and 6 · **Needs:** the reading room (merged, PR #6)
 
 ## Why now
