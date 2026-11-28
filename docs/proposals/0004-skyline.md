@@ -1,6 +1,6 @@
 # Proposal 0004 — Skyline: the edition you can see the size of
 
-**Status:** Proposed, for the owner's decision · **Date:** 2026-11-28 · **Author:** Claude (Fable 5.2)
+**Status:** Accepted 2026-11-29, see [DECISIONS.md](DECISIONS.md) (city: Tartu; day and night follow the sun) · **Date:** 2026-11-28 · **Author:** Claude (Fable 5.2)
 **Replaces:** the look from proposal 0003 ("Edition"), keeping its usability rules
 **Research:** [docs/design/research-2026-11.md](../design/research-2026-11.md) · **Mock-ups:** artboards N and N2 on the design canvas
 
