@@ -134,6 +134,18 @@ jobs:
         if: env.DRY_RUN != 'true'
         run: uv run timeleaf validate "$EDITION" --reader "$READER" --candidates candidates.json
 
+      # Reading room (docs/adr/0005-private-reading-room.md): capture the full texts and pictures into
+      # readers/<id>/library/<date>/. That folder is git-ignored and is NOT uploaded, committed or
+      # deployed: the repository and timeleaf.ee are public. This step only proves capture runs; the log
+      # shows item numbers and counts, never titles. A capture failure never blocks an edition.
+      # TODO(hosting PR): keep the library in the private store and deploy `timeleaf build --private`
+      # behind Cloudflare Access (docs/proposals/0001-feedback-round-1.md, P1 "Pipeline").
+      - name: Capture full texts for the reading room (not published)
+        if: env.DRY_RUN != 'true'
+        continue-on-error: true
+        timeout-minutes: 10
+        run: uv run timeleaf capture "$EDITION" --reader "$READER"
+
       # --- review: pr. A person reads the edition before it is published.
       - name: Run summary
         if: env.DRY_RUN != 'true' && env.REVIEW == 'pr'
