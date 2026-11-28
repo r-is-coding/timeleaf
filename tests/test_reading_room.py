@@ -202,7 +202,8 @@ def test_public_build_never_contains_the_reading_room(tmp_path: Path, edition1: 
 
     public = tmp_path / "public"
     r = CliRunner().invoke(app, ["build", "-o", str(public), *args])
-    assert r.exit_code == 0, r.output and "public build" in r.output
+    assert r.exit_code == 0, r.output
+    assert "(public build)" in r.output
     assert not (public / "read").exists()
     assert not (public / "static/read.css").exists()
     for f in public.rglob("*"):
@@ -220,6 +221,24 @@ def test_public_build_never_contains_the_reading_room(tmp_path: Path, edition1: 
     for rel in a:
         if (public / rel).is_file():
             assert (public / rel).read_bytes() == (bare / rel).read_bytes(), rel
+
+
+def test_no_workflow_touches_the_private_build_or_the_library() -> None:
+    """Until private hosting exists, nothing in CI may build, upload or deploy the reading room."""
+    workflows = sorted((ROOT / ".github/workflows").glob("*.y*ml"))
+    assert workflows
+    for wf in workflows:
+        text = wf.read_text(encoding="utf-8")
+        for word in ("--private", "_private", "library"):
+            assert word not in text, f"{wf.name} mentions {word!r}"
+
+
+def test_private_build_refuses_the_public_output_folder(tmp_path: Path) -> None:
+    args = ["--readers", str(READERS), "--site", str(ROOT / "config/site.json")]
+    for out in ("_site", str(tmp_path / "_site")):
+        r = CliRunner().invoke(app, ["build", "--private", "-o", out, *args])
+        assert r.exit_code == 2 and "never into _site" in r.output
+    assert not (tmp_path / "_site").exists()
 
 
 def test_private_build_command(tmp_path: Path, edition1: Edition, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -6,7 +6,7 @@ prototype/site/
 # Reading room (docs/adr/0005-private-reading-room.md): full texts and pictures of other people's work.
 # Never committed while this repository is public (docs/proposals/DECISIONS.md, review note 6).
 # Remove this line only after the repository has been made private.
-readers/*/library/
+**/library/
 # the private build (timeleaf build --private): contains captured texts
 _private/
 # python

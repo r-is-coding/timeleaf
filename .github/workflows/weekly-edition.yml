@@ -206,10 +206,10 @@ jobs:
 
   # Reading room (docs/adr/0005-private-reading-room.md). A separate job because it parses hostile
   # third-party HTML: read-only permissions, no git credentials, no secrets. It captures the full texts
-  # and pictures into readers/<id>/library/<date>/, which is git-ignored and is NOT uploaded, committed
+  # and pictures into the reader's git-ignored capture folder, which is NOT uploaded, committed
   # or deployed while the repository and timeleaf.ee are public. It only proves capture runs; the log
   # shows item numbers and counts, never titles. A capture failure never blocks an edition.
-  # TODO(hosting PR): keep the library in the private store and deploy `timeleaf build --private`
+  # TODO(hosting PR): keep the captures in the private store and deploy the private build
   # behind Cloudflare Access (docs/proposals/0001-feedback-round-1.md, P1 "Pipeline").
   capture:
     name: Reading room capture (${{ matrix.reader.id }}, not published)

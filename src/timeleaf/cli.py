@@ -292,6 +292,10 @@ def build(
     cfg = SiteConfig.model_validate_json(site.read_text(encoding="utf-8"))
     home = _home(readers, reader, site)
     target = out or Path("_private" if private else "_site")
+    if private and target.name == "_site":
+        # _site is what deploy.yml publishes; captured texts must never be where a deploy picks them up.
+        typer.echo("The private build goes to _private (or another folder), never into _site.", err=True)
+        raise typer.Exit(2)
     library = library_of(home.dir) if private else None
     pages = build_site(home.editions, target, cfg, paper_name=home.reader.paper_name, library=library)
     kind = "private build, with the reading room" if private else "public build"

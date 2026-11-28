@@ -6,6 +6,7 @@ source does not apply or did not answer. ``web`` returns a reason instead of Non
 
 from __future__ import annotations
 
+import html
 import re
 import warnings
 from dataclasses import dataclass, field
@@ -87,7 +88,7 @@ def substack(http: Http, url: str) -> Raw | None:
         teaser = _str(p.get("truncated_body_text"))
         if not teaser:
             return None
-        body = f"<p>{teaser}</p>"
+        body = f"<p>{html.escape(teaser)}</p>"  # plain text: never markup
     return Raw(
         via="substack",
         html=body,

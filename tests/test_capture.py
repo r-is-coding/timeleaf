@@ -444,7 +444,7 @@ def test_substack_falls_back_to_the_page_and_reports_too_little_text(tmp_path: P
         "blog.example/api/v1/posts/x": (
             200,
             "application/json",
-            {"audience": "only_paid", "truncated_body_text": "Just the teaser."},
+            {"audience": "only_paid", "truncated_body_text": "Just <the> teaser."},
         )
     }
     url = "https://blog.example/p/x"
@@ -453,7 +453,7 @@ def test_substack_falls_back_to_the_page_and_reports_too_little_text(tmp_path: P
     caps = capture_edition(edition(url), tmp_path / "b", mock(empty), now=NOW)
     assert caps[0].reason == "the page did not load"  # no Substack body, so the page was tried
     caps = capture_edition(edition(url), tmp_path / "c", mock(teaser), now=NOW)
-    assert caps[0].status == "ok" and caps[0].paywalled and caps[0].html == "<p>Just the teaser.</p>"
+    assert caps[0].status == "ok" and caps[0].paywalled and caps[0].html == "<p>Just &lt;the&gt; teaser.</p>"
 
 
 def test_lesswrong_without_a_body_falls_back(tmp_path: Path) -> None:
@@ -662,5 +662,5 @@ def test_capture_command(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
 
 def test_library_is_git_ignored() -> None:
     ignore = (ROOT / ".gitignore").read_text(encoding="utf-8")
-    assert "readers/*/library/" in ignore.splitlines()
+    assert "**/library/" in ignore.splitlines()
     assert "_private/" in ignore.splitlines()
