@@ -77,4 +77,4 @@ As **a writer whose work appears**:
 | 2026-11-27 | Intent widened to one private paper per reader; value 10 reworded; value 12 added; US-13, US-14 | Proposal 0002 (a friend gets their own paper) |
 | 2026-11-27 | Design values 13–15; US-11, US-12 | Owner: "striking and different, but core committed to usability and simplicity" (proposal 0003) |
 | 2026-11-29 | Value 15 gains "the special element is made of real information, never decoration" | Proposal 0004 (Skyline), accepted: the owner asked for one special element that lets you see and feel how big the read is |
-| 2026-11-29 | Value 14 notes its one exception: day and night follow the sun, by one small script | Owner's decision in round 2 (DECISIONS.md, consequence 4). Value 13 still says "works without JavaScript", and it does |
+| 2026-11-29 | Value 14 notes its one exception: day and night follow the sun, by one small script | Owner's decision in round 2 (DECISIONS.md, round 2, consequence 3). Value 13 still says "works without JavaScript", and it does |
