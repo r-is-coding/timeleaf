@@ -9,10 +9,12 @@
       {% if i.kicker %}
       <p class="kicker">{{ i.kicker }}</p>
       {% endif %}
-      <h3 class="hl">{% if i.url %}<a href="{{ i.url }}">{{ i.title }}</a>{% else %}{{ i.title }}{% endif %}</h3>
+      <h3 class="hl">{% if i.url %}<a href="{{ read.get(x.n, i.url) }}"{% if x.n in read %} class="in"{% endif %}>{{ i.title }}</a>{% else %}{{ i.title }}{% endif %}</h3>
       {% endif %}
       {% if i.source or i.mins %}
-      <p class="meta">{{ i.source or "" }}{% if i.source and i.mins %} · {% endif %}{% if i.mins %}{{ i.mins }} min read{% endif %}</p>
+      <p class="meta">{{ i.source or "" }}{% if i.source and i.mins %} · {% endif %}{% if i.mins %}{{ i.mins }} min read{% endif %}{% if x.n in read %} · <a href="{{ i.url }}">original</a>{% endif %}</p>
+      {% elif x.n in read %}
+      <p class="meta"><a href="{{ i.url }}">Original</a></p>
       {% endif %}
       <p class="body">{{ i.body }}</p>
       {% if i.more %}
@@ -44,7 +46,7 @@
   {% if lead.item.kicker %}
   <p class="kicker">{{ lead.item.kicker }}</p>
   {% endif %}
-  <h2 class="hl">{% if lead.item.url %}<a href="{{ lead.item.url }}">{{ lead.item.title }}</a>{% else %}{{ lead.item.title }}{% endif %}</h2>
+  <h2 class="hl">{% if lead.item.url %}<a href="{{ read.get(lead.n, lead.item.url) }}"{% if lead.n in read %} class="in"{% endif %}>{{ lead.item.title }}</a>{% else %}{{ lead.item.title }}{% endif %}</h2>
   <div class="lead-body">
     {{ folio(lead, c.lead_section, c) }}
 {{ story(lead, 2) }}
@@ -61,7 +63,7 @@
       <h3>{{ s.title }}</h3>
       <ol start="{{ entries[0].n }}">
         {% for x in entries %}
-        <li><a href="#{{ x.anchor }}"><span class="n">{{ x.n }}</span> <span class="t">{{ x.item.title }}</span>{% if x.mins %} <span class="m">{{ x.mins }} min</span>{% endif %}</a></li>
+        <li><a href="{{ read[x.n] if x.n in read else '#' ~ x.anchor }}"><span class="n">{{ x.n }}</span> <span class="t">{{ x.item.title }}</span>{% if x.mins %} <span class="m">{{ x.mins }} min</span>{% endif %}</a></li>
         {% endfor %}
       </ol>
     </div>

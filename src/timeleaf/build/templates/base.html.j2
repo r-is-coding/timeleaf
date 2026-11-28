@@ -24,6 +24,9 @@
 <link rel="preload" href="/static/fonts/fraunces-latin-opsz-wght.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/static/fonts/source-serif-4-latin-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/style.css?v={{ v }}">
+{% if private %}
+<link rel="stylesheet" href="/static/read.css?v={{ rv }}">
+{% endif %}
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>

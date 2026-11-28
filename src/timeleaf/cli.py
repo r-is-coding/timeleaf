@@ -268,19 +268,33 @@ def validate(
 
 @app.command()
 def build(
-    out: Annotated[Path, Opt("-o", "--out")] = Path("_site"),
+    out: Annotated[Path | None, Opt("-o", "--out", help="Default: _site, or _private with --private")] = None,
     reader: ReaderOpt = None,
     readers: ReadersOpt = rd.READERS,
     site: SiteOpt = SITE,
+    private: Annotated[
+        bool,
+        Opt(
+            "--private",
+            help="Include the reading room (full texts from readers/<id>/library/). "
+            "Never deploy this output to a public site.",
+        ),
+    ] = False,
 ) -> None:
     """Render one reader's paper into a static site. Without --reader this is the public site.
 
-    Only that reader's folder is read: no other reader's paper is ever part of the build.
+    Only that reader's folder is read: no other reader's paper is ever part of the build. Only
+    --private reads the reader's library (docs/adr/0005-private-reading-room.md).
     """
+    from timeleaf.capture import library_of
+
     cfg = SiteConfig.model_validate_json(site.read_text(encoding="utf-8"))
     home = _home(readers, reader, site)
-    pages = build_site(home.editions, out, cfg, paper_name=home.reader.paper_name)
-    typer.echo(f"Built {len(pages)} pages of {home.reader.paper_name} into {out}")
+    target = out or Path("_private" if private else "_site")
+    library = library_of(home.dir) if private else None
+    pages = build_site(home.editions, target, cfg, paper_name=home.reader.paper_name, library=library)
+    kind = "private build, with the reading room" if private else "public build"
+    typer.echo(f"Built {len(pages)} pages of {home.reader.paper_name} into {target} ({kind})")
 
 
 @app.command()
