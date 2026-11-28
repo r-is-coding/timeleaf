@@ -2,7 +2,7 @@
 
 Each picture is downloaded once, converted to WebP at most 1200 px wide, stripped of EXIF and other
 metadata, and stored next to the item's JSON. The article HTML then points at the local file, so a
-reading-room page makes no request to another server (the CSP says ``img-src 'self'``).
+reading-room page makes no request to another server (the CSP says ``img-src 'self' data:``).
 """
 
 from __future__ import annotations

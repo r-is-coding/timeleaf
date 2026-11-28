@@ -182,7 +182,7 @@ def test_internal_links_and_assets_resolve_in_the_private_build(private: Path) -
                 target = target / "index.html"
             assert target.is_file(), f"{f.relative_to(private)} -> {ref}"
         for img in re.findall(r"<img\b[^>]*>", html):
-            assert 'src="http' not in img  # CSP img-src 'self': every picture is served from the site
+            assert 'src="http' not in img  # CSP img-src 'self' data: every picture is served from the site
 
 
 def test_golden_reading_room_page(private: Path) -> None:
