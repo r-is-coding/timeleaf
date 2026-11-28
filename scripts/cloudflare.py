@@ -3,6 +3,8 @@
     python scripts/cloudflare.py ensure-project --name timeleaf
     python scripts/cloudflare.py ensure-access  --project timeleaf [--domain timeleaf.ee ...]
     python scripts/cloudflare.py verify --host timeleaf.pages.dev [--host ...]
+    python scripts/cloudflare.py verify-deployment --project timeleaf
+    python scripts/cloudflare.py prune-deployments --project timeleaf --keep 10
     python scripts/cloudflare.py attach-domain --project timeleaf --domain timeleaf.ee
     python scripts/cloudflare.py detach-domain --project timeleaf --domain timeleaf.ee
 
@@ -25,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import sys
@@ -51,6 +54,10 @@ ACME_PATH = "/.well-known/acme-challenge/*"
 DEEP_PATH = "/read/2026-11-27/1/"
 LOGIN_SUFFIX = ".cloudflareaccess.com"
 LOGIN_PATH = "/cdn-cgi/access/login"
+MAX_PAGES = 200
+
+HOSTNAME = re.compile(r"(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}")
+EMAIL = re.compile(r"[a-z0-9.!#$%&'+/=?^_`{|}~-]+@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,24}")
 
 Json = dict[str, Any]
 
@@ -66,15 +73,28 @@ def scrub(text: str, secrets: Sequence[str]) -> str:
 
 
 def reader_emails(raw: str) -> list[str]:
-    """READER_EMAILS as a sorted list without duplicates. Raises if it is empty or not addresses."""
-    emails = sorted({e.strip().lower() for e in raw.split(",") if e.strip()})
+    """READER_EMAILS as a sorted list without duplicates.
+
+    Addresses are separated by commas (spaces and new lines around them are fine). Anything else,
+    such as a semicolon, a name in front of an address or a wildcard, is refused, so that a typing
+    slip can never turn into a rule that lets in someone else or nobody.
+    """
+    emails = sorted({e for e in re.split(r"[,\s]+", raw.strip().lower()) if e})
     if not emails:
         raise CloudflareError("READER_EMAILS is empty: refusing to set up Access with nobody allowed in")
-    for e in emails:
-        name, at, host = e.partition("@")
-        if not (name and at and "." in host) or any(c.isspace() or c == "*" for c in e):
-            raise CloudflareError("READER_EMAILS has an entry that is not one email address")
+    if not all(EMAIL.fullmatch(e) for e in emails):
+        raise CloudflareError(
+            "READER_EMAILS must be plain email addresses separated by commas "
+            "(no semicolons, names, brackets or wildcards)"
+        )
     return emails
+
+
+def hostname(value: str) -> str:
+    host = value.strip().lower().rstrip(".")
+    if not HOSTNAME.fullmatch(host):
+        raise CloudflareError("a domain name is not a plain host name like timeleaf.ee")
+    return host
 
 
 class Api:
@@ -86,7 +106,7 @@ class Api:
         self.headers = {"Authorization": f"Bearer {token}", "User-Agent": USER_AGENT}
         self.secrets = [account_id, token, *secrets]
 
-    def call(
+    def send(
         self,
         method: str,
         path: str,
@@ -94,8 +114,8 @@ class Api:
         body: Json | None = None,
         params: Mapping[str, str | int] | None = None,
         missing_ok: bool = False,
-    ) -> Any:
-        """The ``result`` of one call. With ``missing_ok``, a 404 answers None instead of raising."""
+    ) -> Json | None:
+        """The whole answer of one call. With ``missing_ok``, a 404 answers None instead of raising."""
         try:
             r = self.client.request(
                 method, API + self.account + path, json=body, params=params, headers=self.headers
@@ -111,7 +131,7 @@ class Api:
         if not isinstance(env, dict):
             env = {}
         if r.is_success and env.get("success") is True:
-            return env.get("result")
+            return env
         errors = env.get("errors")
         said = "; ".join(
             f"{e.get('code')}: {e.get('message')}"
@@ -120,16 +140,48 @@ class Api:
         )
         raise CloudflareError(scrub(f"{method} {path}: HTTP {r.status_code} {said}".rstrip(), self.secrets))
 
+    def call(
+        self,
+        method: str,
+        path: str,
+        *,
+        body: Json | None = None,
+        params: Mapping[str, str | int] | None = None,
+        missing_ok: bool = False,
+    ) -> Any:
+        """The ``result`` of one call."""
+        env = self.send(method, path, body=body, params=params, missing_ok=missing_ok)
+        return None if env is None else env.get("result")
+
     def every(self, path: str, per_page: int = 100) -> list[Json]:
-        """All pages of a list endpoint (``page`` and ``per_page`` are common to every list used here)."""
+        """All pages of a list endpoint, as counted by Cloudflare in ``result_info.total_pages``.
+
+        Every list used here takes ``page`` and ``per_page`` and answers with ``result_info``
+        (count, page, per_page, total_count, total_pages). A short page is not taken as the end:
+        a list cut off early could hide a duplicate application or a second policy. If the answer
+        carries no count at all, reading goes on until a page comes back empty, or comes back the
+        same as the one before (an endpoint that does not page).
+        """
         out: list[Json] = []
-        for page in range(1, 51):
-            got = self.call("GET", path, params={"page": page, "per_page": per_page})
+        previous: list[Json] | None = None
+        for page in range(1, MAX_PAGES + 1):
+            env = self.send("GET", path, params={"page": page, "per_page": per_page}) or {}
+            got = env.get("result")
             rows = [x for x in got if isinstance(x, dict)] if isinstance(got, list) else []
+            info = env.get("result_info")
+            info = info if isinstance(info, dict) else {}
+            pages, total = info.get("total_pages"), info.get("total_count")
+            if not isinstance(pages, int | float) and isinstance(total, int | float):
+                pages = math.ceil(total / per_page)
+            if not isinstance(pages, int | float) and (not rows or rows == previous):
+                return out
             out += rows
-            if len(rows) < per_page:
-                break
-        return out
+            previous = rows
+            if isinstance(pages, int | float) and page >= pages:
+                return out
+        raise CloudflareError(
+            f"GET {path}: more than {MAX_PAGES} pages; refusing to work from a partial list"
+        )
 
 
 # --------------------------------------------------------------------------- Pages
@@ -148,8 +200,52 @@ def pages_host(project: Json | None, name: str) -> str:
     return host.lower()
 
 
-def ensure_project(api: Api, name: str) -> tuple[str, str]:
-    """Create the Pages project for direct uploads if it is not there. Returns (what happened, address).
+def attached_domains(project: Json, own: str) -> list[str]:
+    """The custom domains attached to the project (``domains`` in the project, minus its own address).
+
+    These are guarded and checked whether or not anyone remembered to pass ``--domain``: what is
+    attached is what can serve the paper. A name that is not a plain host name stops the run.
+    """
+    found = project.get("domains")
+    names = {hostname(d) for d in (found if isinstance(found, list) else []) if isinstance(d, str)}
+    return sorted(d for d in names if d != own and not d.endswith(".pages.dev"))
+
+
+def project_addresses(api: Api, name: str) -> tuple[str, list[str]]:
+    """(the project's pages.dev address, its attached custom domains), from the API."""
+    found = api.call("GET", f"/pages/projects/{quote(name, safe='')}", missing_ok=True)
+    project = found if isinstance(found, dict) else None
+    own = pages_host(project, name)
+    return own, attached_domains(project or {}, own)
+
+
+def deployments(api: Api, project: str) -> list[Json]:
+    """Every deployment of the project, newest first.
+
+    GET /accounts/{account_id}/pages/projects/{project_name}/deployments   (Pages Read or Write)
+    https://developers.cloudflare.com/api/resources/pages/subresources/projects/subresources/deployments/methods/list/
+    Each has ``id``, ``short_id``, ``url`` (like https://f64788e9.name.pages.dev), ``environment``
+    and ``created_on``.
+    """
+    rows = api.every(f"/pages/projects/{quote(project, safe='')}/deployments", per_page=25)
+    return sorted(rows, key=lambda d: str(d.get("created_on") or ""), reverse=True)
+
+
+def delete_deployment(api: Api, project: str, deployment_id: str) -> None:
+    """DELETE /accounts/{account_id}/pages/projects/{project_name}/deployments/{deployment_id}?force=true
+
+    https://developers.cloudflare.com/api/resources/pages/subresources/projects/subresources/deployments/methods/delete/
+    ``force`` allows deleting a deployment that has an alias. UNVERIFIED: whether Cloudflare lets
+    the live production deployment be deleted; if it refuses, the caller is told.
+    """
+    path = f"/pages/projects/{quote(project, safe='')}/deployments/{quote(deployment_id, safe='')}"
+    api.call("DELETE", path, params={"force": "true"})
+
+
+def ensure_project(api: Api, name: str) -> tuple[str, str, list[str], bool]:
+    """Create the Pages project for direct uploads if it is not there.
+
+    Returns (what happened, its address, its attached custom domains, whether it has a deployment).
 
     GET  /accounts/{account_id}/pages/projects/{project_name}   (Pages Read or Write)
     https://developers.cloudflare.com/api/resources/pages/subresources/projects/methods/get/
@@ -161,9 +257,10 @@ def ensure_project(api: Api, name: str) -> tuple[str, str]:
     """
     have = api.call("GET", f"/pages/projects/{quote(name, safe='')}", missing_ok=True)
     if isinstance(have, dict):
-        return "exists", pages_host(have, name)
+        own = pages_host(have, name)
+        return "exists", own, attached_domains(have, own), bool(deployments(api, name))
     made = api.call("POST", "/pages/projects", body={"name": name, "production_branch": "main"})
-    return "created", pages_host(made if isinstance(made, dict) else None, name)
+    return "created", pages_host(made if isinstance(made, dict) else None, name), [], False
 
 
 def attach_domain(api: Api, project: str, domain: str) -> str:
@@ -196,6 +293,26 @@ def detach_domain(api: Api, project: str, domain: str) -> str:
         return "not attached"
     api.call("DELETE", path)
     return "detached"
+
+
+def prune_deployments(api: Api, project: str, keep: int) -> str:
+    """Delete all but the newest ``keep`` deployments.
+
+    Every deployment stays readable at its own address (behind the login) until it is deleted, so
+    taking an article down means deleting the deployments that hold it; and a project with more
+    than 100 deployments cannot be deleted at all
+    (https://developers.cloudflare.com/pages/platform/known-issues/).
+    """
+    old = deployments(api, project)[max(0, keep) :]
+    failed = 0
+    for d in old:
+        try:
+            delete_deployment(api, project, str(d.get("id") or ""))
+        except CloudflareError:
+            failed += 1
+    if failed:
+        raise CloudflareError(f"{failed} of {len(old)} old deployment(s) could not be deleted")
+    return f"deleted {len(old)} old deployment(s), kept the newest {max(0, keep)}"
 
 
 # --------------------------------------------------------------------------- Access
@@ -318,8 +435,10 @@ def _shape(app: Json) -> Json:
     }
 
 
-def ensure_app(api: Api, apps: Sequence[Json], want: Json) -> str:
+def ensure_app(api: Api, apps: Sequence[Json], want: Json) -> tuple[str, str | None]:
     """Create the application for ``want["domain"]``, or put it back the way it should be.
+
+    Returns (what happened, the id of an application that existed before this run).
 
     GET  /accounts/{account_id}/access/apps
     POST /accounts/{account_id}/access/apps
@@ -333,14 +452,31 @@ def ensure_app(api: Api, apps: Sequence[Json], want: Json) -> str:
         raise CloudflareError(f"{len(found)} Access applications cover {host}; keep one")
     if not found:
         api.call("POST", "/access/apps", body=want)
-        return "created"
-    if _shape(found[0]) == _shape(want):
-        return "unchanged"
+        return "created", None
     app_id = found[0].get("id")
     if not isinstance(app_id, str):
         raise CloudflareError(f"the Access application for {host} has no id")
+    if _shape(found[0]) == _shape(want):
+        return "unchanged", app_id
     api.call("PUT", f"/access/apps/{quote(app_id, safe='')}", body=want)
-    return "corrected"
+    return "corrected", app_id
+
+
+def revoke_sessions(api: Api, app_ids: Sequence[str]) -> int:
+    """End every session of these applications, so a reader taken off the list is out now, not in a month.
+
+    POST /accounts/{account_id}/access/apps/{app_id}/revoke_tokens   (Access: Apps and Policies Write)
+    "Revokes all tokens issued for an application."
+    https://developers.cloudflare.com/api/resources/zero_trust/subresources/access/subresources/applications/methods/revoke_tokens/
+    Returns how many applications could not be revoked.
+    """
+    failed = 0
+    for app_id in app_ids:
+        try:
+            api.call("POST", f"/access/apps/{quote(app_id, safe='')}/revoke_tokens")
+        except CloudflareError:
+            failed += 1
+    return failed
 
 
 def ensure_access(
@@ -350,18 +486,33 @@ def ensure_access(
 
     Every Pages project answers on ``<project>.pages.dev`` and on ``<anything>.<project>.pages.dev``
     for previews, whether or not a custom domain is attached, so both need their own application
-    (https://developers.cloudflare.com/pages/platform/known-issues/).
+    (https://developers.cloudflare.com/pages/platform/known-issues/). Custom domains are the ones
+    attached to the project, as the API lists them, plus any named with ``--domain``.
     """
-    found = api.call("GET", f"/pages/projects/{quote(project, safe='')}", missing_ok=True)
-    own = pages_host(found if isinstance(found, dict) else None, project)
+    own, attached = project_addresses(api, project)
+    custom = sorted({*attached, *(hostname(d) for d in domains)})
     idp_id, idp_did = ensure_otp(api)
     policy_id, policy_did = ensure_policy(api, emails)
     report = [f"one-time PIN login: {idp_did}", f"policy for {len(emails)} reader(s): {policy_did}"]
     apps = api.every("/access/apps")
-    for host in (own, f"*.{own}", *domains):
-        custom = host in domains
-        want = app_body(host, policy_id, idp_id, acme_exception=custom and acme_exception)
-        report.append(f"application {host}: {ensure_app(api, apps, want)}")
+    existing: list[str] = []
+    for host in (own, f"*.{own}", *custom):
+        want = app_body(host, policy_id, idp_id, acme_exception=host in custom and acme_exception)
+        did, app_id = ensure_app(api, apps, want)
+        report.append(f"application {host}: {did}")
+        if app_id:
+            existing.append(app_id)
+    if policy_did == "corrected":
+        # The list of readers changed: whoever was taken off it must not keep a month-long session.
+        failed = revoke_sessions(api, existing)
+        report.append(f"sessions ended on {len(existing) - failed} application(s)")
+        if failed:
+            print("\n".join(report))
+            raise CloudflareError(
+                f"the policy was corrected, but sessions could not be ended on {failed} application(s). "
+                "End them by hand: Zero Trust → Access → Applications → the application → "
+                "Revoke existing tokens"
+            )
     return report
 
 
@@ -424,6 +575,47 @@ def verify(
     return problems
 
 
+def deployment_host(deployment: Json, own: str) -> str:
+    """The deployment's own address, which must be one label under the project's address."""
+    host = (urlsplit(str(deployment.get("url") or "")).hostname or "").lower()
+    if not re.fullmatch(r"[a-z0-9-]+\." + re.escape(own), host):
+        raise CloudflareError("the newest deployment has no address under the project's own; cannot check it")
+    return host
+
+
+def verify_deployment(
+    api: Api,
+    client: httpx.Client,
+    project: str,
+    *,
+    attempts: int = 1,
+    wait: float = 10.0,
+    sleep: Callable[[float], None] = time.sleep,
+) -> tuple[list[str], list[str]]:
+    """After an upload: check the project's address, the new deployment's own address and every
+    attached domain from outside. Returns (addresses checked, problems).
+
+    The deployment's address comes from the API, not from the uploader's output. If there is no
+    deployment or it has no address, that is an error: an upload that cannot be checked has failed.
+    If any address answers without the login, the new deployment is deleted (as far as Cloudflare
+    allows) before the problems are returned.
+    """
+    own, domains = project_addresses(api, project)
+    found = deployments(api, project)
+    if not found:
+        raise CloudflareError(f"Pages project {project} has no deployment to check")
+    newest = found[0]
+    hosts = [own, deployment_host(newest, own), *domains]
+    problems = verify(client, hosts, attempts=attempts, wait=wait, sleep=sleep)
+    if problems:
+        try:
+            delete_deployment(api, project, str(newest.get("id") or ""))
+            problems.append("the new deployment was deleted")
+        except CloudflareError as e:
+            problems.append(f"the new deployment could NOT be deleted ({e}); take it down by hand")
+    return hosts, problems
+
+
 # --------------------------------------------------------------------------- command line
 
 
@@ -436,7 +628,12 @@ def parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("ensure-access", help="Put every address of the project behind a login")
     s.add_argument("--project", required=True)
-    s.add_argument("--domain", action="append", default=[], help="A custom domain; repeat for more")
+    s.add_argument(
+        "--domain",
+        action="append",
+        default=[],
+        help="A custom domain to guard as well as the attached ones; repeat for more",
+    )
     s.add_argument(
         "--no-acme-exception",
         action="store_true",
@@ -446,8 +643,16 @@ def parser() -> argparse.ArgumentParser:
     s = sub.add_parser("verify", help="Check that addresses show a login, not the paper")
     s.add_argument("--host", action="append", required=True)
     s.add_argument("--path", action="append", default=[], help=f"Default: / and {DEEP_PATH}")
-    s.add_argument("--attempts", type=int, default=1)
-    s.add_argument("--wait", type=float, default=10.0, help="Seconds between attempts")
+
+    v = sub.add_parser("verify-deployment", help="After an upload: check every address, delete on failure")
+    v.add_argument("--project", required=True)
+    for each in (s, v):
+        each.add_argument("--attempts", type=int, default=1)
+        each.add_argument("--wait", type=float, default=10.0, help="Seconds between attempts")
+
+    s = sub.add_parser("prune-deployments", help="Delete all but the newest deployments")
+    s.add_argument("--project", required=True)
+    s.add_argument("--keep", type=int, required=True)
 
     for name, text in (("attach-domain", "Add a custom domain"), ("detach-domain", "Remove one")):
         s = sub.add_parser(name, help=f"{text} (switch-over only; see docs/runbook.md)")
@@ -461,37 +666,46 @@ def _api(env: Mapping[str, str], client: httpx.Client) -> Api:
     if not (account and token):
         raise CloudflareError("CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN must be set")
     # Whatever the command, an error message must not carry a reader's address into a log.
-    readers = [e.strip() for e in env.get("READER_EMAILS", "").split(",")]
+    readers = [e for e in re.split(r"[,;\s]+", env.get("READER_EMAILS", "")) if e]
     return Api(account, token, client, readers)
+
+
+def _report_lock(hosts: Sequence[str], problems: Sequence[str]) -> int:
+    for p in problems:
+        print(f"NOT LOCKED {p}", file=sys.stderr)
+    if not problems:
+        print(f"locked: {', '.join(hosts)} answer with the Access login")
+    return 1 if problems else 0
 
 
 def run(args: argparse.Namespace, env: Mapping[str, str], client: httpx.Client) -> int:
     if args.command == "verify":
-        problems = verify(
-            client, args.host, args.path or ("/", DEEP_PATH), attempts=args.attempts, wait=args.wait
+        paths = args.path or ("/", DEEP_PATH)
+        return _report_lock(
+            args.host, verify(client, args.host, paths, attempts=args.attempts, wait=args.wait)
         )
-        for p in problems:
-            print(f"NOT LOCKED {p}", file=sys.stderr)
-        if not problems:
-            print(f"locked: {', '.join(args.host)} answer with the Access login")
-        return 1 if problems else 0
+    api = _api(env, client)
+    if args.command == "verify-deployment":
+        hosts, problems = verify_deployment(api, client, args.project, attempts=args.attempts, wait=args.wait)
+        return _report_lock(hosts, problems)
     if args.command == "ensure-project":
-        did, host = ensure_project(_api(env, client), args.name)
-        print(f"Pages project {args.name}: {did}, at {host}")
-        if env.get("GITHUB_OUTPUT"):  # lets the workflow check the address Cloudflare really gave it
+        did, host, domains, deployed = ensure_project(api, args.name)
+        print(f"Pages project {args.name}: {did}, at {host}, {len(domains)} custom domain(s) attached")
+        if env.get("GITHUB_OUTPUT"):  # lets the workflow check the addresses Cloudflare really serves
             with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
-                f.write(f"host={host}\n")
+                f.write(f"host={host}\ndomains={' '.join(domains)}\ndeployed={str(deployed).lower()}\n")
     elif args.command == "ensure-access":
         emails = reader_emails(env.get("READER_EMAILS", ""))
-        api = _api(env, client)
         lines = ensure_access(
             api, args.project, args.domain, emails, acme_exception=not args.no_acme_exception
         )
         print("\n".join(lines))
+    elif args.command == "prune-deployments":
+        print(prune_deployments(api, args.project, args.keep))
     elif args.command == "attach-domain":
-        print(f"{args.domain}: {attach_domain(_api(env, client), args.project, args.domain)}")
+        print(f"{args.domain}: {attach_domain(api, args.project, hostname(args.domain))}")
     else:
-        print(f"{args.domain}: {detach_domain(_api(env, client), args.project, args.domain)}")
+        print(f"{args.domain}: {detach_domain(api, args.project, hostname(args.domain))}")
     return 0
 
 

@@ -24,6 +24,22 @@ def ok(result: Any, status: int = 200) -> httpx.Response:
     return httpx.Response(status, json={"success": True, "errors": [], "messages": [], "result": result})
 
 
+PAGE_CAP = {"rows": 1000}  # a test may lower it: Cloudflare is free to send fewer rows than were asked for
+
+
+def listing(rows: list[Any], request: httpx.Request) -> httpx.Response:
+    """One page of a list, with the count Cloudflare sends along."""
+    page, per = int(request.url.params["page"]), min(int(request.url.params["per_page"]), PAGE_CAP["rows"])
+    info = {
+        "page": page,
+        "per_page": per,
+        "total_count": len(rows),
+        "total_pages": max(1, -(-len(rows) // per)),
+    }
+    body = {"success": True, "errors": [], "messages": [], "result": rows[(page - 1) * per : page * per]}
+    return httpx.Response(200, json={**body, "result_info": info})
+
+
 def fail(status: int, code: int, message: str) -> httpx.Response:
     body = {"success": False, "errors": [{"code": code, "message": message}], "messages": [], "result": None}
     return httpx.Response(status, json=body)
@@ -43,8 +59,31 @@ class FakeCloudflare:
         self.apps: list[dict[str, Any]] = []
         self.calls: list[tuple[str, str]] = []
         self.bodies: list[Any] = []
-        self.deny: tuple[str, str] | None = None
+        self.deny: set[tuple[str, str]] = set()
+        self.deployments: list[dict[str, Any]] = []
+        self.revoked: list[str] = []
+        self.open: set[str] = set()  # addresses that answer without a login
+        self.visited: list[str] = []
         self._n = 0
+
+    def deploy(self, short: str, created: str, url: str | None = None) -> dict[str, Any]:
+        made = {
+            "id": f"{short}-0000-0000",
+            "short_id": short,
+            "environment": "production",
+            "created_on": created,
+            "url": f"https://{short}.{self.address}" if url is None else url,
+        }
+        self.deployments.append(made)
+        return made
+
+    def visit(self, request: httpx.Request) -> httpx.Response:
+        """A visitor who is not signed in."""
+        assert "authorization" not in request.headers and "cookie" not in request.headers
+        self.visited.append(f"{request.url.host}{request.url.path}")
+        if request.url.host in self.open:
+            return httpx.Response(200, text="<h1>The Loop</h1> a captured article")
+        return httpx.Response(302, headers={"location": LOGIN})
 
     def _id(self, kind: str) -> str:
         self._n += 1
@@ -58,7 +97,8 @@ class FakeCloudflare:
         return httpx.Client(transport=httpx.MockTransport(self.handle))
 
     def handle(self, request: httpx.Request) -> httpx.Response:
-        assert request.url.host == "api.cloudflare.com"
+        if request.url.host != "api.cloudflare.com":
+            return self.visit(request)
         assert request.headers["authorization"] == f"Bearer {BEARER}"
         assert request.url.path.startswith(BASE)
         path = request.url.path.removeprefix(BASE)
@@ -66,16 +106,16 @@ class FakeCloudflare:
         body = json.loads(request.content) if request.content else None
         self.calls.append((method, path))
         self.bodies.append(body)
-        if self.deny == (method, path):
+        if (method, path) in self.deny:
             return fail(403, 10000, f"Authentication error for {ACCOUNT} {BEARER} reader.one@example.org")
         parts = path.strip("/").split("/")
         if parts[:2] == ["pages", "projects"]:
-            return self.pages(method, parts[2:], body)
+            return self.pages(method, parts[2:], body, request)
         if parts[0] == "access":
             return self.access(method, parts[1:], body, request)
         return fail(404, 7003, "no route")  # pragma: no cover
 
-    def pages(self, method: str, rest: list[str], body: Any) -> httpx.Response:
+    def pages(self, method: str, rest: list[str], body: Any, request: httpx.Request) -> httpx.Response:
         if not rest:
             assert method == "POST" and set(body) == {"name", "production_branch"}
             self.projects[body["name"]] = {**body, "id": self._id("project"), "subdomain": self.address}
@@ -84,7 +124,15 @@ class FakeCloudflare:
             return fail(404, 8000007, "Project not found")
         if len(rest) == 1:
             assert method == "GET"
-            return ok(self.projects[rest[0]])
+            # Cloudflare lists the project's own address among its domains.
+            return ok({**self.projects[rest[0]], "domains": [self.address, *self.domains]})
+        if rest[1] == "deployments":
+            if len(rest) == 2:
+                assert method == "GET"
+                return listing(self.deployments, request)
+            assert method == "DELETE" and request.url.params["force"] == "true"
+            self.deployments = [d for d in self.deployments if d["id"] != rest[2]]
+            return ok(None)
         assert rest[1] == "domains"
         if len(rest) == 2:
             assert method == "POST" and set(body) == {"name"}
@@ -100,8 +148,11 @@ class FakeCloudflare:
     def access(self, method: str, rest: list[str], body: Any, request: httpx.Request) -> httpx.Response:
         store = {"identity_providers": self.idps, "policies": self.policies, "apps": self.apps}[rest[0]]
         if len(rest) == 1 and method == "GET":
-            page, per = int(request.url.params["page"]), int(request.url.params["per_page"])
-            return ok(store[(page - 1) * per : page * per])
+            return listing(store, request)
+        if rest[2:] == ["revoke_tokens"]:
+            assert rest[0] == "apps" and method == "POST" and body is None
+            self.revoked.append(rest[1])
+            return ok(True, 202)
         if len(rest) == 1:
             assert method == "POST"
             made = self.stored(rest[0], body, self._id(rest[0]))
@@ -161,7 +212,7 @@ def test_ensure_project_creates_then_finds_it(
     # In a workflow, the address is handed to the next steps.
     output = tmp_path / "github-output"
     assert run(fake, "ensure-project", "--name", "timeleaf", env={**ENV, "GITHUB_OUTPUT": str(output)}) == 0
-    assert output.read_text(encoding="utf-8") == "host=timeleaf.pages.dev\n"
+    assert output.read_text(encoding="utf-8") == "host=timeleaf.pages.dev\ndomains=\ndeployed=false\n"
     assert len(fake.writes) == 1, "a second run must not create anything"
     out = capsys.readouterr()
     assert "timeleaf: exists, at timeleaf.pages.dev" in out.out
@@ -197,13 +248,13 @@ def test_access_is_not_set_up_for_a_project_that_does_not_exist(
 def test_api_errors_are_reported_without_secrets(
     fake: FakeCloudflare, empty: FakeCloudflare, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    empty.deny = ("POST", "/pages/projects")
+    empty.deny = {("POST", "/pages/projects")}
     assert run(empty, "ensure-project", "--name", "timeleaf") == 1
     err = capsys.readouterr().err
     assert "POST /pages/projects: HTTP 403 10000: Authentication error for *** ***" in err
     no_secrets(err)
 
-    fake.deny = ("GET", "/access/identity_providers")
+    fake.deny = {("GET", "/access/identity_providers")}
     assert run(fake, "ensure-access", "--project", "timeleaf") == 1
     err = capsys.readouterr().err
     assert "HTTP 403" in err
@@ -335,7 +386,15 @@ def test_drifted_policy_and_application_are_corrected(
     assert "policy for 2 reader(s): corrected" in out
     assert "application *.timeleaf.pages.dev: corrected" in out
     assert "application timeleaf.pages.dev: unchanged" in out
-    assert fake.writes == [("PUT", f"/access/policies/{policy_id}"), ("PUT", f"/access/apps/{preview['id']}")]
+    production = by_host(fake)["timeleaf.pages.dev"]
+    assert fake.writes == [
+        ("PUT", f"/access/policies/{policy_id}"),
+        ("PUT", f"/access/apps/{preview['id']}"),
+        # The reader list changed, so every existing session is ended.
+        ("POST", f"/access/apps/{production['id']}/revoke_tokens"),
+        ("POST", f"/access/apps/{preview['id']}/revoke_tokens"),
+    ]
+    assert "sessions ended on 2 application(s)" in out
     assert fake.policies[0]["id"] == policy_id
     assert fake.policies[0]["include"] == [
         {"email": {"email": "reader.one@example.org"}},
@@ -354,7 +413,8 @@ def test_drifted_policy_and_application_are_corrected(
         )
         == 0
     )
-    assert fake.writes == [("PUT", f"/access/policies/{policy_id}")]
+    assert fake.writes[0] == ("PUT", f"/access/policies/{policy_id}")
+    assert sorted(fake.revoked[-2:]) == sorted(a["id"] for a in fake.apps)
     assert fake.policies[0]["include"] == [{"email": {"email": "second@example.net"}}]
     assert "policy for 1 reader(s): corrected" in capsys.readouterr().out
 
@@ -366,7 +426,22 @@ def test_a_deny_policy_with_the_right_people_is_still_a_drift(fake: FakeCloudfla
     assert fake.policies[0]["decision"] == "allow"
 
 
-@pytest.mark.parametrize("emails", ["", " , ", "not-an-address", "a@b", "*@example.org", "a b@example.org"])
+@pytest.mark.parametrize(
+    "emails",
+    [
+        "",
+        " , ",
+        "not-an-address",
+        "a@b",
+        "*@example.org",
+        "a b@example.org",
+        "a@example.org;b@example.org",
+        "a@example.org; b@example.org",
+        "Ann <a@example.org>",
+        "a@@example.org",
+        "a@example.org,b@exa mple.org",
+    ],
+)
 def test_ensure_access_refuses_bad_reader_lists(
     fake: FakeCloudflare, capsys: pytest.CaptureFixture[str], emails: str
 ) -> None:
@@ -557,3 +632,228 @@ def test_command_line_requires_a_command() -> None:
         cf.main([])
     with pytest.raises(SystemExit):
         cf.main(["verify"])
+
+
+# --------------------------------------------------------------------------- attached means guarded
+
+
+def test_an_attached_domain_is_guarded_without_being_named(
+    fake: FakeCloudflare, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """Protection follows the project's own list of domains, not a flag someone may forget."""
+    assert run(fake, "attach-domain", "--project", "timeleaf", "--domain", "Timeleaf.ee") == 0
+    assert list(fake.domains) == ["timeleaf.ee"]
+
+    output = tmp_path / "github-output"
+    assert run(fake, "ensure-project", "--name", "timeleaf", env={**ENV, "GITHUB_OUTPUT": str(output)}) == 0
+    assert "domains=timeleaf.ee\n" in output.read_text(encoding="utf-8")
+
+    assert run(fake, "ensure-access", "--project", "timeleaf") == 0  # no --domain
+    apps = by_host(fake)
+    assert sorted(apps) == sorted([*HOSTS, "timeleaf.ee"])
+    assert apps["timeleaf.ee"]["destinations"][0]["overrides"][0]["path_pattern"].startswith("/.well-known/")
+    assert "application timeleaf.ee: created" in capsys.readouterr().out
+
+    # --domain adds to the attached ones and never replaces them.
+    assert run(fake, "ensure-access", "--project", "timeleaf", "--domain", "www.timeleaf.ee") == 0
+    assert sorted(by_host(fake)) == sorted([*HOSTS, "timeleaf.ee", "www.timeleaf.ee"])
+
+    # And the check after an upload asks the attached domain too.
+    fake.deploy("abc12345", "2026-11-29T10:00:00Z")
+    assert run(fake, "verify-deployment", "--project", "timeleaf") == 0
+    assert "timeleaf.ee/" in fake.visited and "timeleaf.ee/read/2026-11-27/1/" in fake.visited
+    assert "locked: timeleaf.pages.dev, abc12345.timeleaf.pages.dev, timeleaf.ee" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "bad", ["not a host", "https://timeleaf.ee", "timeleaf.ee/path", "localhost", "*.timeleaf.ee"]
+)
+def test_domain_names_must_be_plain_host_names(
+    fake: FakeCloudflare, capsys: pytest.CaptureFixture[str], bad: str
+) -> None:
+    assert run(fake, "ensure-access", "--project", "timeleaf", "--domain", bad) == 1
+    assert run(fake, "attach-domain", "--project", "timeleaf", "--domain", bad) == 1
+    assert fake.writes == []
+    fake.domains[bad] = {"name": bad}  # however it got there, a strange name stops the run
+    assert run(fake, "ensure-access", "--project", "timeleaf") == 1
+    assert run(fake, "ensure-project", "--name", "timeleaf") == 1
+    assert fake.writes == []
+    assert "plain host name" in capsys.readouterr().err
+
+
+# --------------------------------------------------------------------------- sessions
+
+
+def test_sessions_are_not_ended_when_nothing_about_the_readers_changed(fake: FakeCloudflare) -> None:
+    assert run(fake, "ensure-access", "--project", "timeleaf") == 0  # everything created
+    assert run(fake, "ensure-access", "--project", "timeleaf") == 0  # everything unchanged
+    by_host(fake)["timeleaf.pages.dev"]["session_duration"] = "1h"
+    assert run(fake, "ensure-access", "--project", "timeleaf") == 0  # an application corrected
+    assert fake.revoked == []
+
+
+def test_a_failed_revoke_fails_the_run_and_says_what_to_do(
+    fake: FakeCloudflare, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run(fake, "ensure-access", "--project", "timeleaf") == 0
+    first, second = (a["id"] for a in fake.apps)
+    fake.deny = {("POST", f"/access/apps/{first}/revoke_tokens")}
+    capsys.readouterr()
+    assert (
+        run(
+            fake, "ensure-access", "--project", "timeleaf", env={**ENV, "READER_EMAILS": "second@example.net"}
+        )
+        == 1
+    )
+    out = capsys.readouterr()
+    assert fake.revoked == [second], "the other application is still revoked"
+    assert "sessions ended on 1 application(s)" in out.out
+    assert (
+        "sessions could not be ended on 1 application(s)" in out.err and "Revoke existing tokens" in out.err
+    )
+    assert fake.policies[0]["include"] == [{"email": {"email": "second@example.net"}}]
+    no_secrets(out.out + out.err)
+
+
+def test_ensure_access_failing_partway_exits_1_and_the_next_run_finishes(
+    fake: FakeCloudflare, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake.deny = {("POST", "/access/apps")}
+    assert run(fake, "ensure-access", "--project", "timeleaf") == 1
+    out = capsys.readouterr()
+    assert "POST /access/apps: HTTP 403" in out.err
+    assert "application" not in out.out, "a run that failed must not look like it set anything up"
+    assert len(fake.policies) == 1 and fake.apps == []
+
+    fake.deny = set()
+    assert run(fake, "ensure-access", "--project", "timeleaf") == 0
+    assert (len(fake.idps), len(fake.policies), len(fake.apps)) == (1, 1, 2)
+
+
+# --------------------------------------------------------------------------- paging
+
+
+def test_lists_follow_total_pages_not_short_pages(
+    fake: FakeCloudflare, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Cloudflare may send fewer rows than asked for; only its own page count says where a list ends."""
+    assert run(fake, "ensure-access", "--project", "timeleaf") == 0
+    fake.apps[:0] = [
+        {"id": f"other-{i}", "type": "self_hosted", "domain": f"{i}.example.org"} for i in range(7)
+    ]
+    fake.policies[:0] = [{"id": f"p-{i}", "name": f"other {i}"} for i in range(5)]
+    monkeypatch.setitem(PAGE_CAP, "rows", 2)
+    fake.calls.clear()
+    assert run(fake, "ensure-access", "--project", "timeleaf") == 0
+    assert fake.writes == [], "ours are on the last pages; missing them would create duplicates"
+    assert (
+        fake.calls.count(("GET", "/access/apps")) == 5 and fake.calls.count(("GET", "/access/policies")) == 3
+    )
+
+
+def test_a_list_that_never_ends_is_an_error(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cf, "MAX_PAGES", 3)
+
+    def endless(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/timeleaf"):
+            return ok({"subdomain": "timeleaf.pages.dev"})
+        body = {"success": True, "result": [{"id": "x"}], "result_info": {"total_pages": 10**6}}
+        return httpx.Response(200, json=body)
+
+    with httpx.Client(transport=httpx.MockTransport(endless)) as client:
+        assert cf.main(["ensure-access", "--project", "timeleaf"], env=ENV, client=client) == 1
+    assert "more than 3 pages" in capsys.readouterr().err
+
+
+def test_total_count_is_used_when_total_pages_is_missing() -> None:
+    def counted(request: httpx.Request) -> httpx.Response:
+        page = int(request.url.params["page"])
+        rows = [{"id": f"row-{page}"}] if page <= 3 else []
+        return httpx.Response(
+            200, json={"success": True, "result": rows, "result_info": {"total_count": 250}}
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(counted)) as client:
+        rows = cf.Api(ACCOUNT, BEARER, client).every("/access/apps", per_page=100)
+    assert [r["id"] for r in rows] == ["row-1", "row-2", "row-3"]
+
+
+# --------------------------------------------------------------------------- deployments
+
+
+def test_verify_deployment_checks_the_newest_deployments_own_address(
+    fake: FakeCloudflare, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake.deploy("old00001", "2026-11-28T10:00:00Z")
+    fake.deploy("new00002", "2026-11-29T10:00:00Z")
+    fake.deploy("mid00003", "2026-11-28T22:00:00Z")
+    assert run(fake, "verify-deployment", "--project", "timeleaf") == 0
+    assert fake.visited == [
+        "timeleaf.pages.dev/",
+        "timeleaf.pages.dev/read/2026-11-27/1/",
+        "new00002.timeleaf.pages.dev/",
+        "new00002.timeleaf.pages.dev/read/2026-11-27/1/",
+    ]
+    assert len(fake.deployments) == 3
+    assert "locked: timeleaf.pages.dev, new00002.timeleaf.pages.dev" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "url", ["", "https://example.org/", "https://timeleaf.pages.dev", "https://a.b.timeleaf.pages.dev"]
+)
+def test_a_missing_deployment_address_is_a_hard_failure(
+    fake: FakeCloudflare, capsys: pytest.CaptureFixture[str], url: str
+) -> None:
+    assert run(fake, "verify-deployment", "--project", "timeleaf") == 1
+    assert "has no deployment to check" in capsys.readouterr().err
+
+    fake.deploy("new00002", "2026-11-29T10:00:00Z", url=url)
+    assert run(fake, "verify-deployment", "--project", "timeleaf") == 1
+    assert "has no address under the project's own" in capsys.readouterr().err
+    assert fake.visited == [], "nothing is reported as locked when the new deployment cannot be checked"
+
+
+def test_an_open_deployment_is_deleted_and_the_run_fails(
+    fake: FakeCloudflare, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake.deploy("old00001", "2026-11-28T10:00:00Z")
+    new = fake.deploy("new00002", "2026-11-29T10:00:00Z")
+    fake.open = {"new00002.timeleaf.pages.dev"}  # the wildcard rule is not doing its job
+    assert run(fake, "verify-deployment", "--project", "timeleaf") == 1
+    err = capsys.readouterr().err
+    assert "NOT LOCKED new00002.timeleaf.pages.dev/: HTTP 200: served without a login" in err
+    assert "NOT LOCKED the new deployment was deleted" in err
+    assert [d["short_id"] for d in fake.deployments] == ["old00001"]
+    assert "captured article" not in err
+
+    # If Cloudflare will not delete it, say so loudly; the run still fails.
+    fake.deployments.append(new)
+    fake.deny = {("DELETE", f"/pages/projects/timeleaf/deployments/{new['id']}")}
+    assert run(fake, "verify-deployment", "--project", "timeleaf") == 1
+    err = capsys.readouterr().err
+    assert "could NOT be deleted" in err and "take it down by hand" in err
+    no_secrets(err)
+
+
+def test_prune_deployments_keeps_the_newest(fake: FakeCloudflare, capsys: pytest.CaptureFixture[str]) -> None:
+    for i in range(30):
+        fake.deploy(f"dep{i:05d}", f"2026-11-{i + 1:02d}T10:00:00Z")
+    assert run(fake, "prune-deployments", "--project", "timeleaf", "--keep", "3") == 0
+    assert sorted(d["short_id"] for d in fake.deployments) == ["dep00027", "dep00028", "dep00029"]
+    assert "deleted 27 old deployment(s), kept the newest 3" in capsys.readouterr().out
+
+    fake.deny = {("DELETE", "/pages/projects/timeleaf/deployments/dep00027-0000-0000")}
+    assert run(fake, "prune-deployments", "--project", "timeleaf", "--keep", "1") == 1
+    assert "1 of 2 old deployment(s) could not be deleted" in capsys.readouterr().err
+    assert sorted(d["short_id"] for d in fake.deployments) == ["dep00027", "dep00029"]
+
+
+def test_ensure_project_says_whether_anything_was_ever_deployed(fake: FakeCloudflare, tmp_path: Path) -> None:
+    output = tmp_path / "github-output"
+    env = {**ENV, "GITHUB_OUTPUT": str(output)}
+    assert run(fake, "ensure-project", "--name", "timeleaf", env=env) == 0
+    fake.deploy("abc12345", "2026-11-29T10:00:00Z")
+    assert run(fake, "ensure-project", "--name", "timeleaf", env=env) == 0
+    assert output.read_text(encoding="utf-8").splitlines()[2::3] == ["deployed=false", "deployed=true"]
