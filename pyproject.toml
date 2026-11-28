@@ -54,9 +54,9 @@ ignore = [
 [tool.mypy]
 strict = true
 python_version = "3.12"
-files = ["src"]
+files = ["src", "scripts"]
 plugins = ["pydantic.mypy"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-q --cov=timeleaf --cov-report=term-missing:skip-covered"
+addopts = "-q --cov=timeleaf --cov=scripts --cov-report=term-missing:skip-covered"
