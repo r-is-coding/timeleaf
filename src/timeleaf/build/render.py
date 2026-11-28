@@ -183,6 +183,8 @@ def _byline(cap: Capture | None, x: Entry) -> list[str]:
             parts.append(", ".join(cap.authors))
         if cap.publication and cap.publication not in cap.authors:
             parts.append(cap.publication)
+        if not parts and x.item.source:  # the source said nothing about who wrote it
+            parts.append(x.item.source)
         if cap.date:
             try:
                 d = dt.date.fromisoformat(cap.date[:10])

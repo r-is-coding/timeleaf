@@ -85,6 +85,7 @@ def make_library(library: Path, e: Edition) -> Path:
         ),
         Capture(n=3, url=items[2].url or "", status="failed", reason="the page did not load", captured=NOW),
         Capture(n=4, url="https://elsewhere.example/p/x", status="ok", captured=NOW, html="<p>x</p>"),
+        Capture(n=5, url=items[4].url or "", status="ok", captured=NOW, html="<p>Five.</p>", words=2),
     ]
     for c in caps:
         (folder / f"{c.n}.json").write_text(c.model_dump_json(), encoding="utf-8")
@@ -138,6 +139,9 @@ def test_reading_room_page(private: Path, edition1: Edition) -> None:
 
 def test_paywalled_failed_and_uncaptured_pages(private: Path, edition1: Edition) -> None:
     paid = page(private, 2)
+    assert f'<p class="meta">Ada&#39;s Allotment · {edition1.items[1].mins} min read</p>' in paid
+    five = edition1.items[4]  # no author or publication captured: the paper's own source line
+    assert f'<p class="meta">{five.source} · {five.mins} min read</p>' in page(private, 5)
     assert "The rest is for paying subscribers of Ada&#39;s Allotment." in paid
     assert 'rel="prev"' in paid and 'rel="next"' in paid
     failed = page(private, 3)

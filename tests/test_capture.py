@@ -181,6 +181,9 @@ def test_hostile_html_comes_out_inert() -> None:
         "<details",
         "<h1",
         "target=",
+        "title=",
+        "lang=",
+        "dir=",
         "xlink",
     ):
         assert bad not in low, f"{bad!r} survived: {out}"
@@ -220,6 +223,16 @@ def test_clean_local_keeps_only_library_images() -> None:
 def test_word_count() -> None:
     assert word_count("<p>One <b>two</b>&nbsp;three</p><p>four</p>") == 4
     assert word_count("") == 0
+
+
+def test_cover_is_recognised_in_the_text_even_through_the_image_proxy() -> None:
+    from timeleaf.capture.library import _same_picture
+
+    raw = "https://substack-post-media.s3.amazonaws.com/public/images/abc_1266x692.jpeg"
+    proxied = "https://substackcdn.com/image/fetch/$s_!x!,f_auto/" + raw.replace(":", "%3A").replace("/", "%2F")
+    body = "https://substackcdn.com/image/fetch/$s_!x!,w_1456/" + raw.replace(":", "%3A").replace("/", "%2F")
+    assert _same_picture(raw, body) and _same_picture(proxied, body)
+    assert not _same_picture(raw.replace("abc", "other"), body)
 
 
 def test_url_shapes() -> None:

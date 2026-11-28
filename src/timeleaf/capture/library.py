@@ -27,7 +27,8 @@ def fetch_raw(http: Http, url: str) -> Raw | str:
 
 def _same_picture(cover: str, source: str) -> bool:
     """Substack serves body images through a resizing proxy whose URL contains the original's."""
-    name = urlsplit(cover).path.rsplit("/", 1)[-1]
+    # The cover may itself be a proxy URL ("…/fetch/f_auto/https%3A%2F%2F…/x.png"): compare decoded names.
+    name = unquote(urlsplit(cover).path).rsplit("/", 1)[-1]
     return bool(name) and name in unquote(source)
 
 

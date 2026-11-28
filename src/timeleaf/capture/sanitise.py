@@ -224,7 +224,8 @@ def _clean(
         html,
         tags=set(TAGS),
         clean_content_tags=set(DROP_WITH_CONTENT),
-        attributes={k: set(v) for k, v in ATTRIBUTES.items()},
+        # "*" replaces ammonia's default attributes for every tag (lang, title): nothing but the list
+        attributes={"*": set(), **{k: set(v) for k, v in ATTRIBUTES.items()}},
         attribute_filter=attribute_filter,
         strip_comments=True,
         link_rel=REL,

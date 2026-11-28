@@ -1,6 +1,6 @@
 <!-- Invented hostile HTML for the sanitiser test. Every line tries something that must come out inert. -->
 <h1 onclick="steal()">A headline that is an h1</h1>
-<p style="position:fixed;top:0" class="evil" id="main" data-x="1">Plain words with <b onmouseover="steal()">bold</b>.</p>
+<p style="position:fixed;top:0" class="evil" id="main" data-x="1" title="tooltip" lang="xx" dir="rtl">Plain words with <b onmouseover="steal()">bold</b>.</p>
 <script>alert("script")</script>
 <SCRIPT SRC="https://evil.example/x.js"></SCRIPT>
 <img src="https://cdn.example/a.png" onerror="alert('img')" alt="A picture" style="width:9999px">
