@@ -1,5 +1,43 @@
 {
   "$defs": {
+    "Place": {
+      "additionalProperties": false,
+      "description": "The reader's city: whose sky the paper shows and whose sun sets its day and night edition.",
+      "properties": {
+        "name": {
+          "description": "As printed in the dateline, e.g. 'Tartu'",
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "latitude": {
+          "maximum": 90,
+          "minimum": -90,
+          "title": "Latitude",
+          "type": "number"
+        },
+        "longitude": {
+          "maximum": 180,
+          "minimum": -180,
+          "title": "Longitude",
+          "type": "number"
+        },
+        "timezone": {
+          "description": "IANA name, e.g. 'Europe/Tallinn'",
+          "minLength": 1,
+          "title": "Timezone",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "latitude",
+        "longitude",
+        "timezone"
+      ],
+      "title": "Place",
+      "type": "object"
+    },
     "SectionSpec": {
       "additionalProperties": false,
       "description": "One section of a reader's paper. The editor uses these ids, titles and notes exactly.",
@@ -93,6 +131,18 @@
       ],
       "title": "Publish Day",
       "type": "string"
+    },
+    "place": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Place"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The reader's city. Without it the paper has no sky and follows the device's light or dark setting."
     },
     "sections": {
       "items": {
