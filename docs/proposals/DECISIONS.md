@@ -35,8 +35,27 @@ This page is the outcome of the review. Where it differs from a proposal's text,
    3. Reading room and per-reader private builds (0001 P1, 0002 phases 2 and 4): code can be written and tested now, but it only goes live after the owner creates the Cloudflare account and moves DNS.
    4. Onboard the friend (0002 phase 3).
 
+## Round 2: proposals 0004 and 0005 (owner, 2026-11-29)
+
+| # | Question | Answer |
+|---|---|---|
+| Q13 | Typeface | Keep Fraunces and Source Serif, with a much smaller masthead |
+| Q14 | Weather sets the paper's tint? | Yes |
+| Q15 | *The Loop*'s city | **Tartu, Estonia** |
+| Q16 | Move behind a login now (0005)? | **No** |
+| Q17 | No public page at all? | No: **everything stays public for now** |
+| New | Day or night edition | **Follows the real sun over the reader's city**: night edition after sunset, day edition after sunrise |
+
+Consequences:
+
+1. **0004 (Skyline) is accepted and built now, on the public site.**
+2. **0005 (private hosting) is on hold.** The reading room stays built but switched off: other writers' full articles and pictures are never published on a public site (value 11). On the public site every piece still opens at its original address. Reading inside Timeleaf goes live when the site, or only its reading room, goes behind a login.
+3. **Real lengths without republishing.** The pipeline still captures each piece when an edition is made, only to count its words. The count is stored in the edition file; the captured text is discarded.
+4. **One small script, as an enhancement.** A static page cannot know the time, so following the sun needs JavaScript. One small script, served from the site itself, works out whether the sun is above the horizon at the reader's city and sets the day or night edition. With scripts off, the page follows the device's light or dark setting, as before. The Content-Security-Policy changes from `script-src 'none'` to `script-src 'self'`. PRINCIPLES value 13 keeps "works without JavaScript"; value 14's "nothing that moves unless the reader moves it" gains this one exception, because the thing that moves is the sun.
+5. **Automatic publishing still waits** (review note 1): the site is public, so *The Loop* stays on pull-request approval.
+
 ## What needs the owner
 
-- Create a Cloudflare account and add `timeleaf.ee` to it (step-by-step instructions will be in docs/runbook.md when the hosting code lands).
+- Cloudflare is ready (DNS moved 2026-11-28). The login step in proposal 0005 is on hold until the owner wants reading inside the site.
 - Add `ANTHROPIC_API_KEY` (still pending; the editor has never run live).
 - Send the questionnaire to the friend once it exists (`docs/onboarding.md`).
