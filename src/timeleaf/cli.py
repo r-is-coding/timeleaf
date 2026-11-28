@@ -1,4 +1,4 @@
-"""Command line: `timeleaf fetch | edit | validate | build | serve | canary | schema | reader ...`.
+"""Command line: `timeleaf fetch | edit | weather | validate | build | serve | canary | schema | reader ...`.
 
 Commands that are about one reader take ``--reader <id>``. Without it they use the only reader, or
 ``primary_reader`` from config/site.json when there are several.
@@ -138,8 +138,13 @@ def edit(
     except EditorError as e:
         typer.echo(f"Editor failed: {e}", err=True)
         raise typer.Exit(1) from e
+    if home.reader.place:
+        from timeleaf.fetch.weather import fetch_week
+
+        edition.weather = fetch_week(home.reader.place, day)
+        typer.echo(_weather_line(edition))
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(edition.model_dump_json(indent=1) + "\n", encoding="utf-8", newline="\n")
+    _write_edition(target, edition)
     typer.echo(
         f"Wrote {target}: {edition.item_count} items, {stats.calls} call(s), ${stats.cost_usd:.2f}, "
         f"{len(stats.findings)} warning(s)"
@@ -151,6 +156,58 @@ def edit(
             ),
             encoding="utf-8",
         )
+
+
+def _write_edition(target: Path, edition: Edition) -> None:
+    """An edition file as every command writes it. ``weather`` is left out when there is none."""
+    text = edition.model_dump_json(indent=1, exclude=None if edition.weather else {"weather"})
+    target.write_text(text + "\n", encoding="utf-8", newline="\n")
+
+
+def _weather_line(e: Edition) -> str:
+    if e.weather is None:
+        return "Weather: none (the edition gets the neutral tint and no sky)"
+    w = e.weather
+    days = " ".join(f"{d.date:%a}:{d.state}" for d in w.days)
+    return f"Weather over {w.place}: {days} | mostly {w.dominant}"
+
+
+@app.command()
+def weather(
+    edition_file: Annotated[
+        Path | None, typer.Argument(help="Edition JSON (default: the reader's latest edition)")
+    ] = None,
+    reader: ReaderOpt = None,
+    readers: ReadersOpt = rd.READERS,
+    site: SiteOpt = SITE,
+) -> None:
+    """Fetch the week's weather over the reader's city and store it in the edition file.
+
+    One request to Open-Meteo. `timeleaf edit` does this for new editions; this command is for
+    editions made before, or when that request failed. A failure here changes nothing and is not an
+    error: an edition without weather has the neutral tint and no sky.
+    """
+    from timeleaf.fetch.weather import fetch_week
+
+    home = _home(readers, reader or (_reader_of(edition_file, readers) if edition_file else None), site)
+    if home.reader.place is None:
+        typer.echo(f"{home.id}: reader.json has no place (name, latitude, longitude, timezone)", err=True)
+        raise typer.Exit(2)
+    if edition_file is None:
+        files = sorted(home.editions.glob("*.json"))
+        if not files:
+            typer.echo(f"{home.id}: no editions", err=True)
+            raise typer.Exit(1)
+        edition_file = files[-1]  # files are named by date
+    e = Edition.model_validate_json(edition_file.read_text(encoding="utf-8"))
+    found = fetch_week(home.reader.place, e.date)
+    if found is None:
+        typer.echo(f"No weather for {e.date.isoformat()} (the request failed); {edition_file} is unchanged")
+        return
+    e.weather = found
+    _write_edition(edition_file, e)
+    typer.echo(_weather_line(e))
+    typer.echo(f"Wrote {edition_file}")
 
 
 def run_report(
