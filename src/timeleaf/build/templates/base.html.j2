@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="{{ site.language }}">
+<html lang="{{ site.language }}" class="tint-{{ tint }}"{% if place %} data-lat="{{ '%.2f' | format(place.latitude) }}" data-lon="{{ '%.2f' | format(place.longitude) }}"{% endif %}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; font-src 'self'; script-src 'none'; base-uri 'none'; object-src 'none'; form-action 'self'{% if site.feedback_form_action %} https://formspree.io{% endif %}">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; font-src 'self'; script-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'{% if site.feedback_form_action %} https://formspree.io{% endif %}">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>{% block title %}{{ site.publication }} · {{ site.site_name }}{% endblock %}</title>
 <meta name="description" content="{% block description %}{{ site.description }}{% endblock %}">
@@ -26,6 +26,11 @@
 <link rel="stylesheet" href="/static/style.css?v={{ v }}">
 {% if private %}
 <link rel="stylesheet" href="/static/read.css?v={{ rv }}">
+{% endif %}
+{% if place %}
+{# The one script (docs/DESIGN.md, "The sun"): it blocks rendering on purpose, so the page is never
+   first painted in the wrong edition. #}
+<script src="/static/sun.js?v={{ sv }}"></script>
 {% endif %}
 </head>
 <body>

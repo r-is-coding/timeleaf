@@ -19,8 +19,9 @@ from typer.testing import CliRunner
 from tests.conftest import EDITION1, FIXTURE_READERS, FIXTURES, READERS, REAL_WEATHER_CLIENT, ROOT
 from timeleaf.cli import app
 from timeleaf.fetch import weather as wx
-from timeleaf.fetch.weather import dominant, fetch_week, parse, quantise
+from timeleaf.fetch.weather import fetch_week, parse, quantise
 from timeleaf.models import Candidates, DayWeather, Edition, Place, Weather
+from timeleaf.sky import dominant
 
 TARTU = Place(name="Tartu", latitude=58.378, longitude=26.729, timezone="Europe/Tallinn")
 DAY = dt.date(2026, 11, 27)

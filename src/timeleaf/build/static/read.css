@@ -1,20 +1,32 @@
-/* The reading room (private build only): docs/DESIGN.md, "Long-form article"; docs/adr/0005.
+/* The reading room (private build only): docs/DESIGN.md, "Article page"; docs/adr/0005.
    Loaded after style.css and uses its tokens. Not shipped in the public build. No new fonts. */
 
 /* Links that stay inside the paper carry no "leaves the paper" arrow. */
 .hl a.in::after{content:none}
 
-.read-head .folio{color:var(--muted);padding-bottom:var(--s2)}
-.read-title{font-family:var(--display);font-weight:650;font-size:clamp(2.25rem,1.2rem + 5.2vw,4.75rem);line-height:1;letter-spacing:-.02em;text-wrap:balance;margin:var(--s1) 0 var(--s3);max-width:15em;overflow-wrap:break-word}
-.read-sub{font-family:var(--display);font-weight:400;font-size:clamp(1.25rem,1rem + 1vw,1.625rem);line-height:1.25;max-width:26em;text-wrap:pretty;margin-bottom:var(--s2)}
-.read-head .meta,.read-head .why{max-width:var(--measure)}
+/* The strip above the article: the whole skyline, small, with this piece in the accent. It sits above
+   the text, never behind or beside it, and does not follow the reader down the page. */
+.strip{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;padding:var(--s1) 0 10px;border-bottom:2px solid var(--ink)}
+.strip a{display:flex;align-items:flex-end;min-height:44px;min-width:44px;max-width:62%}
+.strip-sky{display:block;max-width:100%;height:auto}
+.strip-sky .done{fill:var(--ink)}
+.strip-sky .here{fill:var(--accent)}
+.strip-sky .todo{fill:var(--faint)}
+.where{font-size:.875rem;line-height:1.4;color:var(--muted);text-align:right;font-variant-numeric:lining-nums}
+
+/* The article's head: beat, title, who wrote it, why it is here. */
+.read-head{padding-top:26px;max-width:var(--measure)}
+.read-title{font-family:var(--display);font-weight:900;font-variation-settings:"opsz" 144;font-size:2rem;line-height:1.06;letter-spacing:-.015em;text-wrap:balance;margin-top:var(--s1);overflow-wrap:break-word}
+.read-sub{font-size:1.1875rem;line-height:1.4;color:var(--muted);text-wrap:pretty;margin-top:10px}
+.read-head .meta{margin-top:12px}
+.reading .prose{margin-top:26px}
 
 /* Article elements style.css does not need for the about page. */
-.prose figure{margin-left:0;margin-right:0}
-.prose figcaption{font-size:1rem;line-height:1.45;color:var(--muted);margin-top:var(--s1)}
-.prose .cover{margin-top:0;margin-bottom:var(--s4)}
-.prose h4{font-family:var(--display);font-weight:600;font-size:1.125rem;line-height:1.25;margin-top:1.6em}
-.prose hr{border:0;border-top:1px solid var(--rule);margin:2em 0}
+.prose figure{margin-left:0;margin-right:0;margin-top:22px}
+.prose figcaption{font-size:.875rem;line-height:1.45;color:var(--muted);margin-top:6px}
+.prose .cover{margin-top:0;margin-bottom:var(--s3)}
+.prose h4{font-family:var(--display);font-weight:600;font-size:1.0625rem;line-height:1.25;margin-top:1.3em}
+.prose hr{border:0;border-top:1px solid var(--rule);margin:1.6em 0}
 .prose pre{white-space:pre-wrap;background:var(--wash);padding:var(--s2);font-size:1rem;line-height:1.5}
 .prose code{font-family:inherit;background:var(--wash);padding:0 .2em}
 .prose pre code{background:none;padding:0}
@@ -24,9 +36,24 @@
 .prose sup,.prose sub{line-height:0}
 .prose a{overflow-wrap:anywhere}
 
-/* The end of a piece: the ring, then where it came from. */
-.read-end{max-width:var(--measure);margin-top:var(--s5);padding-top:var(--s3);border-top:1px solid var(--ink);font-size:1rem;color:var(--muted)}
-.read-end::before{content:"";display:block;width:1.75rem;height:1.75rem;border:3px solid var(--accent);border-radius:50%;margin-bottom:var(--s3)}
+/* The end of a piece: where it came from, the pieces on either side, and how much of the edition is left. */
+.read-end{max-width:var(--measure);margin-top:30px;padding-top:12px;border-top:1px solid var(--rule);font-size:.875rem;line-height:1.45;color:var(--muted)}
 .read-end p + p{margin-top:var(--s1)}
-.read-paywall{color:var(--ink);font-style:italic}
+.read-paywall{font-size:1rem;color:var(--ink);font-style:italic}
 .read-out{font-style:italic;color:var(--muted)}
+.turn{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;max-width:var(--measure);margin-top:22px}
+.turn a{display:flex;flex-direction:column;justify-content:center;min-height:64px;padding:10px 12px;border:1.5px solid var(--ink);text-decoration:none}
+.turn .next{grid-column:2;background:var(--ink);color:var(--paper)}
+.turn .k{font-size:.875rem;line-height:1.3;color:var(--muted);font-variant-numeric:lining-nums}
+.turn .next .k{color:inherit}
+.turn .t{font-size:1rem;line-height:1.2;text-wrap:balance}
+.turn a:hover{color:inherit}
+.turn .next:hover{color:var(--paper)}
+.turn a:hover .t,.turn a:focus-visible .t{text-decoration:underline;text-decoration-color:var(--accent);text-decoration-thickness:2px;text-underline-offset:.18em}
+.left{max-width:var(--measure);margin-top:22px;font-size:.9375rem;color:var(--muted);text-align:center}
+
+@media (min-width:720px){
+.read-title{font-size:2.75rem}
+.read-sub{font-size:1.375rem}
+.reading .prose{font-size:1.3125rem}
+}

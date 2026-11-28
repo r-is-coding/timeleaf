@@ -354,7 +354,14 @@ def build(
         typer.echo("The private build goes to _private (or another folder), never into _site.", err=True)
         raise typer.Exit(2)
     library = library_of(home.dir) if private else None
-    pages = build_site(home.editions, target, cfg, paper_name=home.reader.paper_name, library=library)
+    pages = build_site(
+        home.editions,
+        target,
+        cfg,
+        paper_name=home.reader.paper_name,
+        library=library,
+        place=home.reader.place,
+    )
     kind = "private build, with the reading room" if private else "public build"
     typer.echo(f"Built {len(pages)} pages of {home.reader.paper_name} into {target} ({kind})")
 

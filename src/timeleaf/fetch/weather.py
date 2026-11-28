@@ -10,13 +10,13 @@ Data: Open-Meteo.com, CC BY 4.0. The colophon credits it wherever the data is sh
 from __future__ import annotations
 
 import datetime as dt
-from collections import Counter
 from typing import Any
 
 import httpx
 
 from timeleaf.fetch.http import HONEST_UA
 from timeleaf.models import DayWeather, Place, Weather, WeatherState
+from timeleaf.sky import daylight_hours, dominant
 
 URL = "https://api.open-meteo.com/v1/forecast"
 DAILY = (
@@ -36,8 +36,6 @@ CLEAR_CODES = frozenset({0, 1})
 MIN_PRECIPITATION_MM = 1.0
 CLOUDY_FROM = 50.0  # mean cloud cover in percent
 SUNNY_FROM = 0.5  # share of the daylight hours with sunshine
-# Ties for the dominant state go to the more eventful sky.
-PRIORITY: tuple[WeatherState, ...] = ("snow", "rain", "cloudy", "clear")
 
 
 def quantise(
@@ -65,23 +63,6 @@ def quantise(
     if cloud_cover is not None:
         return "cloudy" if cloud_cover >= CLOUDY_FROM else "clear"
     return "clear" if code in CLEAR_CODES else "cloudy"
-
-
-def daylight_hours(sunrise: str | None, sunset: str | None) -> float | None:
-    """Hours between two 'HH:MM' local times; None when either is missing or they are out of order."""
-    if not sunrise or not sunset:
-        return None
-    up = int(sunrise[:2]) + int(sunrise[3:5]) / 60
-    down = int(sunset[:2]) + int(sunset[3:5]) / 60
-    return down - up if down > up else None
-
-
-def dominant(states: list[WeatherState]) -> WeatherState:
-    """The most common state; ``cloudy`` for no days at all."""
-    if not states:
-        return "cloudy"
-    counts = Counter(states)
-    return max(PRIORITY, key=lambda s: (counts[s], -PRIORITY.index(s)))
 
 
 def _clock(value: Any) -> str | None:
