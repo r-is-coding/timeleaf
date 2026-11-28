@@ -87,11 +87,10 @@ uv run timeleaf reader remove <id>          # deletes readers/<id>/
 | `CLOUDFLARE_ACCOUNT_ID` | Settings → Secrets → Actions (repository) | deploy-cloudflare.yml |
 | `CLOUDFLARE_API_TOKEN` | same | deploy-cloudflare.yml. Permissions: see *Switch-over*, step A2 |
 | `READER_EMAILS` | same | deploy-cloudflare.yml: the addresses allowed to log in, comma-separated. Never printed |
-| `TIMELEAF_DOMAIN_LIVE` (a **variable**, not a secret) | Settings → Variables → Actions | deploy-cloudflare.yml: `true` once timeleaf.ee points at Cloudflare Pages |
 
 Rotate: create the new key, update the secret, run the workflow with *dry_run*, then revoke the old key. Never paste keys into issues, PRs or chat. For the Cloudflare token: create a new token with the same permissions, `gh secret set CLOUDFLARE_API_TOKEN`, run *Deploy (Cloudflare, private)*, then delete the old token in Cloudflare.
 
-**Let someone in, or take them out.** Change `READER_EMAILS` (`gh secret set READER_EMAILS -R r-is-coding/timeleaf`, all addresses, comma-separated) and run *Deploy (Cloudflare, private)*. The one Access policy is rewritten to exactly that list. Someone taken out keeps any session they already have for up to a month; to end it now: Zero Trust → Access → Applications → the application → *Revoke existing tokens*.
+**Let someone in, or take them out.** Change `READER_EMAILS` (`gh secret set READER_EMAILS -R r-is-coding/timeleaf`, all addresses, comma-separated) and run *Deploy (Cloudflare, private)*. The one Access policy is rewritten to exactly that list, and because the list changed, every open session is ended: everyone logs in again, and someone taken out is out at once. If the run fails saying sessions could not be ended, do it by hand: Zero Trust → Access → Applications → each *Timeleaf (…)* application → *Revoke existing tokens*.
 
 `EDITION_BOT_TOKEN`: a fine-grained personal access token limited to this repository with *Contents: read and write* and *Pull requests: read and write* (or a GitHub App with the same permissions). Without it, PRs are still opened, but CI does not run on them automatically; close and reopen the PR to trigger it.
 
@@ -120,7 +119,7 @@ uv run timeleaf serve -d _private                   # look at it locally
 - **The public build is unaffected.** `timeleaf build` without `--private` never reads the library; a test checks that its output is identical with and without one. The private build is `noindex`.
 - **In the weekly workflow** `capture` runs in its own job (`capture`, after the edition job) with read-only permissions and no git credentials, with `continue-on-error`, only to prove it works. Nothing is uploaded, committed or deployed there.
 - **Where it is published.** Only by `deploy-cloudflare.yml`, to Cloudflare Pages behind a login (*Switch-over* below, [ADR 0006](adr/0006-cloudflare-pages-behind-access.md)). That workflow captures on its own runner, builds `_private/` and uploads it; it never commits, caches or uploads a workflow artifact, and tests hold it to that. The library is committed only after the repository is private (step D3).
-- **A writer asks to be left out.** Delete their `<n>.json` and `<n>-*.webp` from the library and rebuild; the edition then links to the original.
+- **A writer asks to be left out.** Delete their `<n>.json` and `<n>-*.webp` from the library and rebuild; the edition then links to the original. On Cloudflare the piece is also in every earlier deployment, each still readable (behind the login) at its own address: after the new deploy, run `uv run python scripts/cloudflare.py prune-deployments --project timeleaf --keep 1` (shell set up as in *Switch-over*).
 
 ## Switch-over to private hosting (Cloudflare)
 
@@ -161,9 +160,9 @@ read -r  READER_EMAILS         && export READER_EMAILS
    gh workflow run deploy-cloudflare.yml --ref main -R r-is-coding/timeleaf
    gh run watch -R r-is-coding/timeleaf "$(gh run list -R r-is-coding/timeleaf --workflow deploy-cloudflare.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
    ```
-   - **Check:** the run is green. *Pages project exists* prints the paper's address (normally `timeleaf.pages.dev`; if that name was taken, Cloudflare gives another, and that one is used everywhere below). Both *Check the lock from outside* steps print `locked: …`.
+   - **Check:** the run is green. *Pages project exists* prints the paper's address (normally `timeleaf.pages.dev`; if that name was taken, Cloudflare gives another, and that one is used everywhere below). Both *Check the lock from outside* steps print `locked: …`; the second lists the new deployment's own address (`<id>.timeleaf.pages.dev`).
    - **Check, from anywhere:** `curl -sI https://timeleaf.pages.dev/read/2026-11-27/1/ | grep -i '^location'` shows a `cloudflareaccess.com` address, not a page.
-   - **If *Check the lock … before uploading* fails:** nothing was uploaded. If it said `HTTP 200 … served without a login`, stop and look at Zero Trust → Access → Applications. If it said 404 or 5xx (the address may not answer before its first upload), run once with `-f skip_first_check=true`; the check after uploading still runs.
+   - **If *Check the lock … before uploading* fails:** nothing was uploaded. If it said `HTTP 200 … served without a login`, stop and look at Zero Trust → Access → Applications. If it said 404 or 5xx (an address may not answer before the project's first upload), run once with `-f skip_first_check=true`; the check after uploading still runs. The input only counts while the project has no deployment at all; after that the check always runs. It asks the project's address, a made-up deployment address (`lockcheck-<run>.timeleaf.pages.dev`, for the rule that covers every deployment) and every attached domain.
 2. **Owner, on a phone:** open the address, type your email, enter the code, read one article with its pictures.
    - **Check:** an address that is not in `READER_EMAILS` gets no code.
 - **Undo for stage B:** delete the three secrets (stops further deploys). To take down what was uploaded: Cloudflare → **Workers & Pages → timeleaf → Settings → Delete project**. The Access applications can stay (they guard nothing then) or be deleted under Zero Trust → Access → Applications.
@@ -171,6 +170,8 @@ read -r  READER_EMAILS         && export READER_EMAILS
 ### C. Point timeleaf.ee at Cloudflare Pages
 
 Needs: stage B done, and the zone on Cloudflare (`dig +short NS timeleaf.ee` answers `….ns.cloudflare.com`; if not, move DNS first, DECISIONS Q9). Use the shell from the top of this section. The login rule goes on **before** DNS changes, so the domain never serves the paper without it.
+
+Do steps 1 to 4 in one sitting. From step 1 on, the deploy workflow guards and checks the attached domains by itself, and until DNS points at Cloudflare (step 3) its check before uploading fails on them, so nothing is deployed in between.
 
 1. **Attach the domains to the project.** (Cloudflare refuses a domain that already has an Access rule, so this comes first.)
    ```bash
@@ -181,15 +182,17 @@ Needs: stage B done, and the zone on Cloudflare (`dig +short NS timeleaf.ee` ans
    - **Undo:** the same two commands with `detach-domain`.
 2. **Require the login on them.**
    ```bash
-   uv run python scripts/cloudflare.py ensure-access --project timeleaf --domain timeleaf.ee --domain www.timeleaf.ee
+   uv run python scripts/cloudflare.py ensure-access --project timeleaf
    ```
+   It reads the attached domains from the project; no `--domain` is needed.
    - **Check:** `application timeleaf.ee: created` and the same for `www`. Run again: everything `unchanged`.
    - If today's DNS records are proxied (orange cloud), the public site asks for the login from this moment. Go straight on to step 3.
-   - **Undo:** Zero Trust → Access → Applications → delete *Timeleaf (timeleaf.ee)* and *Timeleaf (www.timeleaf.ee)*.
+   - **Undo:** Zero Trust → Access → Applications → delete *Timeleaf (timeleaf.ee)* and *Timeleaf (www.timeleaf.ee)*. **Never after step 3, unless the domains are detached first** (step 1's undo): a domain that points at the project without its application serves the paper to anyone. While a domain is attached, the next deploy puts its application back.
 3. **DNS.** Cloudflare dashboard → timeleaf.ee → **DNS → Records**:
    - Delete the four `A` records for `@` (185.199.108.153, 185.199.109.153, 185.199.110.153, 185.199.111.153), the four `AAAA` records for `@` (2606:50c0:8000::153, 2606:50c0:8001::153, 2606:50c0:8002::153, 2606:50c0:8003::153) and the `CNAME` `www` → `r-is-coding.github.io`.
    - Make sure these two exist (Cloudflare may have added them in step 1; if not, add them): `CNAME` `@` → `timeleaf.pages.dev`, **Proxied**; `CNAME` `www` → `timeleaf.pages.dev`, **Proxied**.
-   - Leave the `MX`, `TXT` and `CAA` records alone. If the `CAA` record allows only `letsencrypt.org`, add `CAA` `@` `0 issue "pki.goog; cansignhttpexchanges=yes"`: Pages may use either authority.
+   - Leave the `MX` and `TXT` records alone.
+   - `CAA`: run `dig CAA timeleaf.ee`. If it lists any record, Pages can only get its certificate when the authorities Cloudflare uses are all allowed: `letsencrypt.org`, `pki.goog; cansignhttpexchanges=yes` and `ssl.com`, each as both `issue` and `issuewild` ([Cloudflare, Debugging Pages, CAA records](https://developers.cloudflare.com/pages/configuration/debugging-pages/)). Today's single `0 issue "letsencrypt.org"` is not enough. Either delete it, or add the missing five records.
    - **Check:** `dig +short timeleaf.ee` no longer shows `185.199.…`. Within 15 minutes, step 1's `attach-domain` commands print `already attached, status active`.
    - **Undo:** delete the two `CNAME` records and put back the four `A`, four `AAAA` and the `www` `CNAME` above. The public site is back within minutes.
 4. **Check the lock from outside.**
@@ -199,13 +202,11 @@ Needs: stage B done, and the zone on Cloudflare (`dig +short NS timeleaf.ee` ans
    - **Check:** exit code 0 and `locked: …`.
    - **If it prints `served without a login`:** undo step 3 at once, then find out why.
    - **If a domain is still not `active` after 15 minutes:** undo step 3. Do not delete its Access application to help the check along while DNS points at the private paper. (`ensure-access` leaves `/.well-known/acme-challenge/*` open on the custom domains for exactly this check; it is the one part that could not be tried in advance.)
-5. **Tell the workflow.**
+5. **Run the workflow once more.** There is nothing to tell it: it guards and checks whatever is attached.
    ```bash
-   gh variable set TIMELEAF_DOMAIN_LIVE --body true -R r-is-coding/timeleaf
    gh workflow run deploy-cloudflare.yml --ref main -R r-is-coding/timeleaf
    ```
-   - **Check:** the run is green and its last step lists `timeleaf.ee` and `www.timeleaf.ee` as locked.
-   - **Undo:** `gh variable delete TIMELEAF_DOMAIN_LIVE -R r-is-coding/timeleaf`.
+   - **Check:** the run is green, and both *Check the lock from outside* steps list `timeleaf.ee` and `www.timeleaf.ee` as locked.
 6. **Owner, on a phone:** https://timeleaf.ee asks for the login, then shows the paper. Send a test email to the domain if it receives mail.
 
 ### D. Close the old door
@@ -235,14 +236,20 @@ Only after stage C has held for a day. Each step is its own pull request or comm
 | You are at | To go back |
 |---|---|
 | A | Delete the three secrets. Nothing else exists yet. |
-| B | Delete the secrets; delete the Pages project in the dashboard. The public site was never touched. |
-| C, steps 1–2 | `detach-domain` for both domains; delete the two domain applications. |
-| C, steps 3–6 | Put the GitHub DNS records back (step 3's undo), delete `TIMELEAF_DOMAIN_LIVE`, then as for steps 1–2. The public site is back within minutes. |
+| B | Delete the secrets; delete the Pages project (below). The public site was never touched. |
+| C, steps 1–2 | `detach-domain` for both domains **first**, then delete the two domain applications. |
+| C, steps 3–6 | Put the GitHub DNS records back (step 3's undo), then as for steps 1–2, in that order. The public site is back within minutes. |
 | D1 | Revert the PR and turn Pages back on, then as for C. |
 | D2 | Make the repository public again, then as for D1. |
 | D3 and later | No way back to a public repository: its history holds other people's articles. Going public again means a new repository without the library. |
 
-**An address answered without a login** (the workflow's last step failed, or `verify` printed `served without a login`): take the paper down first, ask why second. Delete the Pages project in the dashboard (Workers & Pages → timeleaf → Settings → Delete project); if timeleaf.ee points at it, also undo C3. Then delete `CLOUDFLARE_API_TOKEN` so nothing is uploaded again until the cause is known.
+**Deleting the Pages project.** In this order, with the shell from the top of this section:
+
+1. Detach the custom domains (`detach-domain` for each; if DNS points at the project, undo C3 first). A project with domains attached keeps serving them.
+2. Delete the deployments: `uv run python scripts/cloudflare.py prune-deployments --project timeleaf --keep 0`. Cloudflare may refuse to delete a project with more than 100 deployments ([known issues](https://developers.cloudflare.com/pages/platform/known-issues/)); the workflow keeps the newest 10, so this is quick. If the live deployment is refused, the command says so and step 3 removes it.
+3. Cloudflare → **Workers & Pages → timeleaf → Settings → Delete project**.
+
+**An address answered without a login** (*Check the lock from outside, after uploading* failed, or `verify` printed `served without a login`): take the paper down first, ask why second. The workflow has already tried to delete the new deployment and says in its log whether it could. Whatever it says: if timeleaf.ee points at the project, undo C3; then delete the Pages project as above; then delete `CLOUDFLARE_API_TOKEN` (`gh secret delete`) so nothing is uploaded again until the cause is known.
 
 ## Changing what an edition "cannot see"
 

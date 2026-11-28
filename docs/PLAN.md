@@ -209,7 +209,7 @@ Full texts and pictures of an edition's pieces, captured into `readers/<id>/libr
 #### Deploy
 `deploy.yml` on push to `main`: `uv sync` → `timeleaf build` → `actions/upload-pages-artifact` → `actions/deploy-pages`. Custom domain is configured in repo **Settings → Pages** (with Actions-based deploys the `CNAME` file is not used). "Enforce HTTPS" on.
 
-`deploy-cloudflare.yml` on push to `main` (private hosting, [ADR 0006](adr/0006-cloudflare-pages-behind-access.md)): `scripts/cloudflare.py ensure-project` → `ensure-access` → `verify` → `timeleaf capture` → `timeleaf build --private` → `wrangler pages deploy _private` → `verify`. It does nothing until its three secrets exist. At the switch-over (runbook, *Switch-over*) it replaces `deploy.yml`.
+`deploy-cloudflare.yml` on push to `main` (private hosting, [ADR 0006](adr/0006-cloudflare-pages-behind-access.md)): `npm ci --ignore-scripts` (wrangler and its whole dependency tree, locked in `tools/wrangler/`) → `scripts/cloudflare.py ensure-project` → `ensure-access` → `verify` → `timeleaf capture` → `timeleaf build --private` → `wrangler pages deploy` → `verify-deployment` → `prune-deployments`. It does nothing until its three secrets exist. At the switch-over (runbook, *Switch-over*) it replaces `deploy.yml`.
 
 ### 2.5 Changes from the prototype that are required, not optional
 
@@ -332,7 +332,7 @@ Migration of edition 1: add `schema_version`, section `id`s, item `kind`s and th
 
 4. Set custom domain `timeleaf.ee` in Pages settings; wait for the certificate; enable **Enforce HTTPS**. `www` redirects to the apex automatically.
 5. Email is out of scope; add SPF `v=spf1 -all` and a null MX so the domain cannot be spoofed.
-6. **After the switch-over to Cloudflare Pages** (runbook, *Switch-over*, stage C) the `A`, `AAAA` and `www` records above are replaced by `CNAME` `@` → `timeleaf.pages.dev` and `CNAME` `www` → `timeleaf.pages.dev`, both proxied, and both names are behind Cloudflare Access. If the `CAA` record stays, it must also allow `pki.goog`.
+6. **After the switch-over to Cloudflare Pages** (runbook, *Switch-over*, stage C) the `A`, `AAAA` and `www` records above are replaced by `CNAME` `@` → `timeleaf.pages.dev` and `CNAME` `www` → `timeleaf.pages.dev`, both proxied, and both names are behind Cloudflare Access. If any `CAA` record stays, `letsencrypt.org`, `pki.goog` and `ssl.com` must all be allowed, as `issue` and `issuewild` (runbook, step C3).
 
 ### 4.2 GitHub repository settings
 
@@ -341,7 +341,7 @@ Migration of edition 1: add `schema_version`, section `id`s, item `kind`s and th
 - `CODEOWNERS`: `* @r-is-coding`.
 - Actions: workflow default permissions read-only; each job requests only what it needs (`contents: write`, `pull-requests: write`, `pages: write`, `id-token: write`). Third-party actions pinned to a commit SHA. Dependabot for `pip`/`uv` and `github-actions`, weekly.
 - Secrets (Settings → Secrets → Actions, environment `edition`): `ANTHROPIC_API_KEY`. Later (Buzz Stage 1): `X_API_TOKEN`. Never in code, never echoed in logs.
-- Secrets for private hosting (repository level): `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` (a custom token limited to *Cloudflare Pages: Edit*, *Access: Apps and Policies: Edit* and *Access: Organizations, Identity Providers, and Groups: Edit* on the one account) and `READER_EMAILS` (the addresses that may log in, comma-separated; personal data, so a secret, and never printed). One repository variable, `TIMELEAF_DOMAIN_LIVE`, is `true` once timeleaf.ee points at Cloudflare Pages. In `deploy-cloudflare.yml` the secrets are given only to the steps that call Cloudflare, never to the capture or build steps.
+- Secrets for private hosting (repository level): `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` (a custom token limited to *Cloudflare Pages: Edit*, *Access: Apps and Policies: Edit* and *Access: Organizations, Identity Providers, and Groups: Edit* on the one account) and `READER_EMAILS` (the addresses that may log in, comma-separated; personal data, so a secret, and never printed). In `deploy-cloudflare.yml` the secrets are given only to the steps that call Cloudflare, never to the capture or build steps.
 - **PR-creation token:** PRs opened with the default `GITHUB_TOKEN` do not trigger other workflows, so CI would not run on edition PRs. Use a small GitHub App (preferred) or a fine-grained PAT stored as `EDITION_BOT_TOKEN`, scoped to this repo with contents + pull-requests write.
 - Scheduled workflows in public repos are disabled after 60 days without repository activity. Weekly edition merges keep it alive; the runbook says how to re-enable.
 
@@ -352,7 +352,7 @@ Migration of edition 1: add `schema_version`, section `id`s, item `kind`s and th
 | `ci.yml` | PR, push to main | `ruff check`, `ruff format --check`, `mypy --strict`, `pytest`, `timeleaf validate` on changed editions, `timeleaf build`, HTML validation (`html5validator`), link check on built site (internal links only) |
 | `weekly-edition.yml` | `cron: "0 5 * * 5"` (Fri 07:00 Tallinn) + `workflow_dispatch` with inputs `days`, `dry_run` | For each reader in `readers/` (a matrix; one failing does not stop the others): fetch → edit → validate. `review: "pr"`: build preview → open PR with summary. `review: "auto"`: commit the edition to `main`. On failure open/update an issue labelled `edition-failed` |
 | `deploy.yml` | push to `main` | check readers → validate → build the primary reader's paper → deploy to Pages; `concurrency: pages` |
-| `deploy-cloudflare.yml` | push to `main` + `workflow_dispatch`; skipped until the Cloudflare secrets exist | Pages project and Access rules in place → checked from outside → capture → `build --private` → `wrangler pages deploy` → checked from outside again. `contents: read`; no artifacts, caches or commits; `concurrency: cloudflare-pages` |
+| `deploy-cloudflare.yml` | push to `main` + `workflow_dispatch`; skipped until the Cloudflare secrets exist | Pages project and Access rules in place (project address, every deployment address, every attached domain) → checked from outside → capture → `build --private` → `wrangler pages deploy` (locked dependency tree) → the new deployment checked from outside, and deleted if it is open → old deployments deleted. `contents: read`; no artifacts, caches or commits; `concurrency: cloudflare-pages` |
 | `canary.yml` | daily | hits each source endpoint once, asserts response shape; opens an issue on 2 consecutive failures |
 
 The edition PR description contains: item count per section, the lede, validation warnings, request health, model, tokens and cost, and a link to the preview artifact. The reader can edit the JSON directly in the GitHub web editor before merging.
