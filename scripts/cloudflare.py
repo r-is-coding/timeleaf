@@ -134,8 +134,21 @@ class Api:
 # --------------------------------------------------------------------------- Pages
 
 
-def ensure_project(api: Api, name: str) -> str:
-    """Create the Pages project for direct uploads if it is not there. Returns what happened.
+def pages_host(project: Json | None, name: str) -> str:
+    """The project's own address, as Cloudflare reports it in ``subdomain`` (like "name.pages.dev").
+
+    It is read from the API and never guessed from the name: when ``<name>.pages.dev`` is already
+    someone else's, Cloudflare gives the project a different address, and the login has to guard
+    that one.
+    """
+    host = project.get("subdomain") if project else None
+    if not (isinstance(host, str) and re.fullmatch(r"[a-z0-9-]+\.pages\.dev", host.lower())):
+        raise CloudflareError(f"Pages project {name} is missing, or Cloudflare gave no address for it")
+    return host.lower()
+
+
+def ensure_project(api: Api, name: str) -> tuple[str, str]:
+    """Create the Pages project for direct uploads if it is not there. Returns (what happened, address).
 
     GET  /accounts/{account_id}/pages/projects/{project_name}   (Pages Read or Write)
     https://developers.cloudflare.com/api/resources/pages/subresources/projects/methods/get/
@@ -145,11 +158,11 @@ def ensure_project(api: Api, name: str) -> str:
     direct-upload project. UNVERIFIED: the reference documents a missing project only as "4XX"; a
     404 is taken to mean "not there", and any other failure stops the run.
     """
-    seg = quote(name, safe="")
-    if api.call("GET", f"/pages/projects/{seg}", missing_ok=True) is not None:
-        return "exists"
-    api.call("POST", "/pages/projects", body={"name": name, "production_branch": "main"})
-    return "created"
+    have = api.call("GET", f"/pages/projects/{quote(name, safe='')}", missing_ok=True)
+    if isinstance(have, dict):
+        return "exists", pages_host(have, name)
+    made = api.call("POST", "/pages/projects", body={"name": name, "production_branch": "main"})
+    return "created", pages_host(made if isinstance(made, dict) else None, name)
 
 
 def attach_domain(api: Api, project: str, domain: str) -> str:
@@ -329,11 +342,6 @@ def ensure_app(api: Api, apps: Sequence[Json], want: Json) -> str:
     return "corrected"
 
 
-def access_hosts(project: str, domains: Sequence[str]) -> list[str]:
-    """The production address, every preview address, and any custom domains."""
-    return [f"{project}.pages.dev", f"*.{project}.pages.dev", *domains]
-
-
 def ensure_access(
     api: Api, project: str, domains: Sequence[str], emails: Sequence[str], *, acme_exception: bool = True
 ) -> list[str]:
@@ -343,11 +351,13 @@ def ensure_access(
     for previews, whether or not a custom domain is attached, so both need their own application
     (https://developers.cloudflare.com/pages/platform/known-issues/).
     """
+    found = api.call("GET", f"/pages/projects/{quote(project, safe='')}", missing_ok=True)
+    own = pages_host(found if isinstance(found, dict) else None, project)
     idp_id, idp_did = ensure_otp(api)
     policy_id, policy_did = ensure_policy(api, emails)
     report = [f"one-time PIN login: {idp_did}", f"policy for {len(emails)} reader(s): {policy_did}"]
     apps = api.every("/access/apps")
-    for host in access_hosts(project, domains):
+    for host in (own, f"*.{own}", *domains):
         custom = host in domains
         want = app_body(host, policy_id, idp_id, acme_exception=custom and acme_exception)
         report.append(f"application {host}: {ensure_app(api, apps, want)}")
@@ -465,7 +475,11 @@ def run(args: argparse.Namespace, env: Mapping[str, str], client: httpx.Client) 
             print(f"locked: {', '.join(args.host)} answer with the Access login")
         return 1 if problems else 0
     if args.command == "ensure-project":
-        print(f"Pages project {args.name}: {ensure_project(_api(env, client), args.name)}")
+        did, host = ensure_project(_api(env, client), args.name)
+        print(f"Pages project {args.name}: {did}, at {host}")
+        if env.get("GITHUB_OUTPUT"):  # lets the workflow check the address Cloudflare really gave it
+            with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+                f.write(f"host={host}\n")
     elif args.command == "ensure-access":
         emails = reader_emails(env.get("READER_EMAILS", ""))
         api = _api(env, client)

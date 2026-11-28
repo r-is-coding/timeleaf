@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -31,8 +32,11 @@ def fail(status: int, code: int, message: str) -> httpx.Response:
 class FakeCloudflare:
     """Pages projects and domains, Access identity providers, reusable policies and applications."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, project: bool = False, address: str = "timeleaf.pages.dev") -> None:
+        self.address = address
         self.projects: dict[str, dict[str, Any]] = {}
+        if project:
+            self.projects["timeleaf"] = {"id": "project-0", "name": "timeleaf", "subdomain": address}
         self.domains: dict[str, dict[str, Any]] = {}
         self.idps: list[dict[str, Any]] = []
         self.policies: list[dict[str, Any]] = []
@@ -74,7 +78,7 @@ class FakeCloudflare:
     def pages(self, method: str, rest: list[str], body: Any) -> httpx.Response:
         if not rest:
             assert method == "POST" and set(body) == {"name", "production_branch"}
-            self.projects[body["name"]] = {**body, "id": self._id("project"), "subdomain": "x.pages.dev"}
+            self.projects[body["name"]] = {**body, "id": self._id("project"), "subdomain": self.address}
             return ok(self.projects[body["name"]])
         if rest[0] not in self.projects:
             return fail(404, 8000007, "Project not found")
@@ -123,6 +127,12 @@ class FakeCloudflare:
 
 @pytest.fixture
 def fake() -> Iterator[FakeCloudflare]:
+    """An account where the Pages project already exists."""
+    yield FakeCloudflare(project=True)
+
+
+@pytest.fixture
+def empty() -> Iterator[FakeCloudflare]:
     yield FakeCloudflare()
 
 
@@ -140,25 +150,55 @@ def no_secrets(text: str) -> None:
 
 
 def test_ensure_project_creates_then_finds_it(
-    fake: FakeCloudflare, capsys: pytest.CaptureFixture[str]
+    empty: FakeCloudflare, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
+    fake = empty
     assert run(fake, "ensure-project", "--name", "timeleaf") == 0
     assert fake.projects["timeleaf"]["production_branch"] == "main"
     assert fake.writes == [("POST", "/pages/projects")]
-    assert "timeleaf: created" in capsys.readouterr().out
+    assert "timeleaf: created, at timeleaf.pages.dev" in capsys.readouterr().out
 
-    assert run(fake, "ensure-project", "--name", "timeleaf") == 0
+    # In a workflow, the address is handed to the next steps.
+    output = tmp_path / "github-output"
+    assert run(fake, "ensure-project", "--name", "timeleaf", env={**ENV, "GITHUB_OUTPUT": str(output)}) == 0
+    assert output.read_text(encoding="utf-8") == "host=timeleaf.pages.dev\n"
     assert len(fake.writes) == 1, "a second run must not create anything"
     out = capsys.readouterr()
-    assert "timeleaf: exists" in out.out
+    assert "timeleaf: exists, at timeleaf.pages.dev" in out.out
     no_secrets(out.out + out.err)
 
 
-def test_api_errors_are_reported_without_secrets(
-    fake: FakeCloudflare, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize("address", ["", "timeleaf.pages.dev/x", "evil.example.org", "a.pages.dev\nhost=b"])
+def test_an_address_that_is_not_a_pages_address_is_refused(
+    address: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    fake.deny = ("POST", "/pages/projects")
-    assert run(fake, "ensure-project", "--name", "timeleaf") == 1
+    for fake in (FakeCloudflare(address=address), FakeCloudflare(project=True, address=address)):
+        assert run(fake, "ensure-project", "--name", "timeleaf") == 1
+        assert run(fake, "ensure-access", "--project", "timeleaf") == 1
+        assert not fake.apps and not fake.policies
+    assert "gave no address" in capsys.readouterr().err
+
+
+def test_access_guards_the_address_cloudflare_gave_not_the_name(capsys: pytest.CaptureFixture[str]) -> None:
+    """If timeleaf.pages.dev belongs to someone else, the project lives at another address."""
+    fake = FakeCloudflare(project=True, address="Timeleaf-9x2.pages.dev")
+    assert run(fake, "ensure-access", "--project", "timeleaf") == 0
+    assert sorted(a["domain"] for a in fake.apps) == ["*.timeleaf-9x2.pages.dev", "timeleaf-9x2.pages.dev"]
+
+
+def test_access_is_not_set_up_for_a_project_that_does_not_exist(
+    empty: FakeCloudflare, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run(empty, "ensure-access", "--project", "timeleaf") == 1
+    assert empty.writes == []
+    assert "Pages project timeleaf is missing" in capsys.readouterr().err
+
+
+def test_api_errors_are_reported_without_secrets(
+    fake: FakeCloudflare, empty: FakeCloudflare, capsys: pytest.CaptureFixture[str]
+) -> None:
+    empty.deny = ("POST", "/pages/projects")
+    assert run(empty, "ensure-project", "--name", "timeleaf") == 1
     err = capsys.readouterr().err
     assert "POST /pages/projects: HTTP 403 10000: Authentication error for *** ***" in err
     no_secrets(err)
@@ -366,6 +406,8 @@ def test_answers_without_ids_are_errors(capsys: pytest.CaptureFixture[str]) -> N
             kind = request.url.path.rsplit("/", 1)[-1]
             if request.method == "POST":
                 return ok({})
+            if kind == "timeleaf":
+                return ok({"name": "timeleaf", "subdomain": "timeleaf.pages.dev"})
             if kind == "identity_providers":
                 return ok([{"id": "otp", "type": "onetimepin"}] if policy or app else [])
             if kind == "policies":

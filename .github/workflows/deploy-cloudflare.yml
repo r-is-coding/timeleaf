@@ -1,0 +1,160 @@
+name: Deploy (Cloudflare, private)
+
+# The private paper: `timeleaf build --private` (the paper plus the reading room) to Cloudflare Pages,
+# behind Cloudflare Access. docs/adr/0006-cloudflare-pages-behind-access.md, docs/runbook.md "Switch-over".
+#
+# Does nothing until the three secrets exist (CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN, READER_EMAILS).
+#
+# The reading room is other people's writing. While this repository is public, this workflow must never
+# upload a workflow artifact, save a cache, commit, or print a title or a line of text: tests/test_deploy_cloudflare.py
+# checks the file for that. The only place the build goes is Cloudflare Pages, and only after the login
+# is in place and has been checked from outside.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      skip_first_check:
+        description: Skip the check before uploading (only if the very first run stopped there with a 404 or 5xx, never after a 200)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-pages
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  PROJECT: timeleaf
+  # Custom domains. They are only touched once the repository variable TIMELEAF_DOMAIN_LIVE is "true".
+  DOMAINS: timeleaf.ee www.timeleaf.ee
+
+jobs:
+  gate:
+    name: Are the Cloudflare secrets there?
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - id: check
+        env:
+          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          EMAILS: ${{ secrets.READER_EMAILS }}
+        run: |
+          ready=true
+          if [ -z "$ACCOUNT" ] || [ -z "$TOKEN" ] || [ -z "$EMAILS" ]; then
+            echo "::notice::Cloudflare secrets are not set, so nothing is deployed. See docs/runbook.md, Switch-over."
+            ready=false
+          elif [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::notice::Only main is deployed; this run is on $GITHUB_REF_NAME."
+            ready=false
+          fi
+          echo "ready=$ready" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    name: Lock, build, deploy, check
+    needs: gate
+    if: needs.gate.outputs.ready == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      DOMAIN_LIVE: ${{ vars.TIMELEAF_DOMAIN_LIVE }}
+      SKIP_FIRST_CHECK: ${{ inputs.skip_first_check || false }}
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # No dependency cache here: this job holds a deploy token, and a cache is shared with other runs.
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+      - run: uv sync --locked
+      - run: uv run timeleaf reader check
+      - run: uv run timeleaf validate
+
+      # --- 1. The door, before anything is behind it.
+      - name: Pages project exists
+        id: project
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: uv run python scripts/cloudflare.py ensure-project --name "$PROJECT"
+
+      - name: Login is required on every address
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          READER_EMAILS: ${{ secrets.READER_EMAILS }}
+        run: |
+          args=(--project "$PROJECT")
+          if [ "$DOMAIN_LIVE" = "true" ]; then
+            for domain in $DOMAINS; do args+=(--domain "$domain"); done
+          fi
+          uv run python scripts/cloudflare.py ensure-access "${args[@]}"
+
+      # Fails here, with nothing uploaded, if the address would answer without a login.
+      - name: Check the lock from outside, before uploading
+        if: env.SKIP_FIRST_CHECK != 'true'
+        env:
+          PAGES_HOST: ${{ steps.project.outputs.host }}
+        run: uv run python scripts/cloudflare.py verify --host "$PAGES_HOST" --attempts 12 --wait 10
+
+      # --- 2. The paper. These steps get no secrets: capture reads other people's HTML.
+      # Editions with no capture yet are captured (on a fresh runner, that is all of them, until the
+      # library is committed to a private repository). The log shows item numbers and counts only.
+      - name: Capture editions that have no library yet
+        run: |
+          reader=$(jq -r .primary_reader config/site.json)
+          for edition in "readers/$reader/editions/"*.json; do
+            date=$(basename "$edition" .json)
+            if compgen -G "readers/$reader/library/$date/*.json" > /dev/null; then
+              continue
+            fi
+            uv run timeleaf capture "$edition" --reader "$reader" \
+              || echo "::warning::Capture failed for the edition of $date; its pieces will link to the originals."
+          done
+
+      - name: Build the private site
+        run: uv run timeleaf build --private && rm -f _private/.timeleaf-build
+
+      # --- 3. Upload, then check again.
+      - name: Deploy to Cloudflare Pages
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          npx --yes wrangler@4.162.0 pages deploy _private --project-name="$PROJECT" --branch=main \
+            | tee "$RUNNER_TEMP/wrangler.log"
+
+      - name: Check the lock from outside, after uploading
+        env:
+          PAGES_HOST: ${{ steps.project.outputs.host }}
+        run: |
+          args=(--host "$PAGES_HOST")
+          # Every deployment also gets its own address, <id>.<project>.pages.dev, covered by the wildcard rule.
+          deployment=$(grep -oE "https://[a-z0-9-]+\.${PAGES_HOST//./\.}" "$RUNNER_TEMP/wrangler.log" | head -n 1 || true)
+          if [ -n "$deployment" ]; then
+            args+=(--host "${deployment#https://}")
+          else
+            echo "::warning::No deployment address in wrangler's output, so the preview rule was not checked."
+          fi
+          if [ "$DOMAIN_LIVE" = "true" ]; then
+            for domain in $DOMAINS; do args+=(--host "$domain"); done
+          fi
+          if ! uv run python scripts/cloudflare.py verify "${args[@]}" --attempts 6 --wait 10; then
+            echo "::error::An address of the private paper answered without a login. Follow docs/runbook.md, Switch-over, Rollback, now."
+            exit 1
+          fi
