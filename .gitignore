@@ -9,6 +9,8 @@ prototype/site/
 **/library/
 # the private build (timeleaf build --private): contains captured texts
 _private/
+# the pinned uploader (tools/wrangler), installed by npm ci
+node_modules/
 # python
 __pycache__/
 *.py[cod]

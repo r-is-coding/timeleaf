@@ -7,6 +7,7 @@ read the workflow as text, so they hold whatever a later edit does to it.
 
 from __future__ import annotations
 
+import json
 import re
 
 from tests.conftest import ROOT
@@ -102,35 +103,92 @@ def test_no_expression_is_pasted_into_a_shell_script() -> None:
 def test_the_lock_comes_before_the_paper() -> None:
     body = code()
     order = [
+        "npm ci --ignore-scripts",
         "cloudflare.py ensure-project",
         "cloudflare.py ensure-access",
-        "cloudflare.py verify",
+        "cloudflare.py verify ",
         "timeleaf capture",
         "timeleaf build --private",
-        "pages deploy _private",
+        "wrangler pages deploy",
+        "cloudflare.py verify-deployment",
+        "cloudflare.py prune-deployments",
     ]
     at = [body.index(o) for o in order]
     assert at == sorted(at), "Access must be in place and checked before anything is built or uploaded"
-    assert body.rindex("cloudflare.py verify") > body.index("pages deploy _private")
-    assert body.count("cloudflare.py verify") == 2
+    for o in order:
+        assert body.count(o) == 1, o
     # A failed check fails the job: no step may be allowed to fail quietly.
     assert "continue-on-error" not in body
 
 
-def test_wrangler_is_pinned_and_deploys_only_the_private_build() -> None:
+def test_every_kind_of_address_is_checked_before_anything_is_uploaded() -> None:
+    """The project's address, the wildcard rule (a made-up deployment address) and attached domains."""
+    before = step("before uploading")
+    assert '--host "$PAGES_HOST"' in before
+    assert '--host "lockcheck-$GITHUB_RUN_ID.$PAGES_HOST"' in before
+    assert "PAGES_HOST: ${{ steps.project.outputs.host }}" in before
+    assert "PAGES_DOMAINS: ${{ steps.project.outputs.domains }}" in before
+    assert 'for domain in $PAGES_DOMAINS; do args+=(--host "$domain"); done' in before
+    # It can be skipped by hand only while the project has never been deployed to.
+    assert (
+        "if: ${{ !(env.SKIP_FIRST_CHECK == 'true' && steps.project.outputs.deployed == 'false') }}" in before
+    )
+    assert sum("SKIP_FIRST_CHECK ==" in s or "if:" in s for s in steps()) == 1, "no other step is conditional"
+
+
+def test_the_check_after_uploading_fails_closed() -> None:
+    """The deployment's address comes from Cloudflare's API, never from the uploader's output, and a
+    deployment that cannot be checked fails the job (scripts/cloudflare.py verify_deployment)."""
+    body = code()
+    after = step("after uploading")
+    assert "cloudflare.py verify-deployment" in after and "exit 1" in after
+    assert "::warning::" not in after and "|| true" not in after
+    for scraping in ("tee ", "wrangler.log", "grep "):
+        assert scraping not in body
+    assert body.count("::warning::") == 1 and "::warning::Capture failed" in step("timeleaf capture")
+
+
+def test_the_uploader_is_installed_from_a_lockfile_without_scripts_or_secrets() -> None:
+    body = code()
+    install = step("npm ci")
+    assert "working-directory: tools/wrangler" in install
+    assert "run: npm ci --ignore-scripts" in install
+    assert "secrets." not in install
     deploy = step("pages deploy")
-    assert re.search(r"npx --yes wrangler@\d+\.\d+\.\d+ pages deploy _private ", deploy)
+    assert "working-directory: tools/wrangler" in deploy
+    assert 'npx --no-install wrangler pages deploy "$GITHUB_WORKSPACE/_private" ' in deploy
     assert '--project-name="$PROJECT"' in deploy and "--branch=main" in deploy
-    assert "_site" not in code(), "the public build has its own workflow"
+    assert "npx --yes" not in body and "wrangler@" not in body and "npm install" not in body
+    assert "_site" not in body, "the public build has its own workflow"
+
+    package = json.loads((ROOT / "tools/wrangler/package.json").read_text(encoding="utf-8"))
+    assert re.fullmatch(r"\d+\.\d+\.\d+", package["dependencies"]["wrangler"]), "an exact version, no range"
+    assert list(package["dependencies"]) == ["wrangler"] and "devDependencies" not in package
+    lock = json.loads((ROOT / "tools/wrangler/package-lock.json").read_text(encoding="utf-8"))
+    assert lock["lockfileVersion"] >= 2
+    packages = {k: v for k, v in lock["packages"].items() if k}
+    assert packages["node_modules/wrangler"]["version"] == package["dependencies"]["wrangler"]
+    assert len(packages) > 10, "the whole dependency tree is locked"
+    for name, entry in packages.items():
+        assert entry["resolved"].startswith("https://registry.npmjs.org/"), name
+        assert entry["integrity"].startswith("sha512-"), name
 
 
 def test_secrets_reach_only_the_steps_that_talk_to_cloudflare() -> None:
     """Capture parses other people's HTML, so it and the build run without any secret (ADR 0005, 8)."""
     with_secrets = [s for s in steps() if "secrets." in s]
-    assert len(with_secrets) == 3
+    assert len(with_secrets) == 5
     for s in with_secrets:
-        assert "cloudflare.py ensure-" in s or "wrangler@" in s
-    for needle in ("timeleaf capture", "timeleaf build --private", "uv sync", "cloudflare.py verify --host"):
+        assert re.search(
+            r"cloudflare\.py (ensure-|verify-deployment|prune-deployments)|wrangler pages deploy", s
+        )
+    for needle in (
+        "timeleaf capture",
+        "timeleaf build --private",
+        "uv sync",
+        "cloudflare.py verify ",
+        "npm ci",
+    ):
         for s in steps():
             if needle in s:
                 assert "secrets." not in s and "TOKEN" not in s
@@ -153,14 +211,20 @@ def test_it_does_nothing_until_the_secrets_exist() -> None:
     assert "needs: gate" in deploy and "if: needs.gate.outputs.ready == 'true'" in deploy
 
 
-def test_custom_domains_wait_for_the_switch_over() -> None:
-    """Until TIMELEAF_DOMAIN_LIVE is "true", timeleaf.ee is neither given an Access rule nor checked."""
+def test_nothing_in_the_workflow_can_switch_protection_off() -> None:
+    """Which domains are guarded and checked comes from the project itself (what is attached), not from
+    a variable or a list in this file. No workflow attaches or detaches a domain."""
     body = code()
-    assert "DOMAIN_LIVE: ${{ vars.TIMELEAF_DOMAIN_LIVE }}" in body
-    for needle in ("cloudflare.py ensure-access", "after uploading"):
-        s = step(needle)
-        assert 'if [ "$DOMAIN_LIVE" = "true" ]; then' in s
-        assert s.index('"$DOMAIN_LIVE" = "true"') < s.index("for domain in $DOMAINS")
+    for word in (
+        "vars.",
+        "TIMELEAF_DOMAIN_LIVE",
+        "DOMAIN_LIVE",
+        "--domain",
+        "timeleaf.ee",
+        "--no-acme-exception",
+    ):
+        assert word not in body, word
+    assert 'run: uv run python scripts/cloudflare.py ensure-access --project "$PROJECT"' in body
     assert "attach-domain" not in body and "detach-domain" not in body
 
 
