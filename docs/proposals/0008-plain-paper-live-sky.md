@@ -1,6 +1,6 @@
 # Proposal 0008 — Plain paper, live sky
 
-**Status:** Draft, for review · 2026-11-29 · **Author:** Claude (Fable 5.2)
+**Status:** Accepted 2026-11-29, see [DECISIONS.md](DECISIONS.md) round 4 · 2026-11-29 · **Author:** Claude (Fable 5.2)
 **Replaces:** the Skyline look from [proposal 0004](0004-skyline.md), keeping its type, its usability rules and its day and night by the sun
 **Mock-up:** <https://claude.ai/artifact/BUBhetmXZ1oaDgQF1Gitpe> (private to the owner; move the dials)
 
@@ -75,10 +75,12 @@ Open-Meteo is the same source the paper already uses and credits.
 - The browser makes no request to any host but the site's own.
 - With scripts off, and when `/sky.json` fails, the page is readable on the neutral paper.
 
-## Questions for the owner
+## Owner's answers (2026-11-29)
 
-- **Q23.** Is the mock-up the direction: plain page, colour from the sky?
-- **Q24.** How much sky in the paper: "barely", "subtle" or "clear to see" on the mock-up's dial?
-- **Q25.** The strip of pure sky colour along the top: yes or no?
-- **Q26.** Keep the one-line weather sentence in the dateline (plain words, written by code), or drop it too?
-- **Q27.** Option A (live, through the site) as recommended, with B as the fallback?
+- **Q23.** Yes: "i like it."
+- **Q24.** "Clear to see" (the strongest of the three), as long as text contrast stays at 7:1 or better; where it would not, the share of sky is lowered for that sky.
+- **Q25.** The thin strip of pure sky colour along the top: yes.
+- **Q26.** One line of weather: yes, **but only about the present** ("Tartu · overcast, 2 °C"), not about the week. The week sentence goes. The line is written by `sun.js` from the same live numbers as the colour; without them it is not shown.
+- **Q27.** Not answered in words; option A (live, through the site) is taken, since the owner asked for the present. B stays the fallback.
+
+One consequence the owner should know: until step 3 is live, the colour follows the sun only (as if the sky were clear), and there is no weather line.
