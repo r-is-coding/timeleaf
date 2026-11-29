@@ -307,7 +307,7 @@ class Capture(_Model):
     url: HttpUrlStr
     status: Literal["ok", "failed"]
     reason: str | None = Field(default=None, description="Why a capture failed, in a few words")
-    via: Literal["substack", "lesswrong", "web"] | None = None
+    via: Literal["substack-rss", "substack", "lesswrong", "web"] | None = None
     captured: dt.datetime
     title: str | None = None
     subtitle: str | None = None

@@ -11,16 +11,26 @@ from timeleaf.build.render import contents
 from timeleaf.capture import MAX_IMAGES, load_captures
 from timeleaf.capture.images import ImageStore, localise
 from timeleaf.capture.sanitise import sanitise, word_count
-from timeleaf.capture.sources import MIN_WORDS, Raw, lesswrong, lesswrong_id, substack, substack_slug, web
+from timeleaf.capture.sources import (
+    MIN_WORDS,
+    Feeds,
+    Raw,
+    lesswrong,
+    lesswrong_id,
+    substack,
+    substack_feed,
+    substack_slug,
+    web,
+)
 from timeleaf.fetch.http import Http
 from timeleaf.models import Capture, Edition
 
 
-def fetch_raw(http: Http, url: str) -> Raw | str:
+def fetch_raw(http: Http, url: str, feeds: Feeds | None = None) -> Raw | str:
     """The piece behind ``url``, from the most specific source that answers; or why there is none."""
     raw: Raw | str | None = None
     if substack_slug(url):
-        raw = substack(http, url)
+        raw = substack_feed(feeds or Feeds(http), url) or substack(http, url)
     if raw is None and lesswrong_id(url):
         raw = lesswrong(http, url)
     return raw if raw is not None else web(http, url)
@@ -73,6 +83,7 @@ def capture_edition(
     now: dt.datetime | None = None,
     max_images: int = MAX_IMAGES,
     force: bool = False,
+    feeds: Feeds | None = None,
 ) -> list[Capture]:
     """Capture every item of ``e`` that has a link. Items already captured are kept unless ``force``.
 
@@ -84,6 +95,7 @@ def capture_edition(
     folder.mkdir(parents=True, exist_ok=True)
     existing = load_captures(folder)
     store = ImageStore(http, folder)
+    feeds = feeds or Feeds(http)
     raws: dict[str, Raw | str] = {}  # the same piece can appear twice in an edition
     out: list[Capture] = []
     for x in contents(e).entries:
@@ -102,7 +114,7 @@ def capture_edition(
         store.folder = staging
         try:
             if url not in raws:
-                raws[url] = fetch_raw(http, url)
+                raws[url] = fetch_raw(http, url, feeds)
             c = build_capture(raws[url], x.n, url, store, now, max_images)
         except Exception as ex:  # a bug or a hostile page: record the class name only
             c = Capture(n=x.n, url=url, status="failed", reason=type(ex).__name__, captured=now)

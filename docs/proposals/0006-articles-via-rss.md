@@ -1,6 +1,6 @@
 # Proposal 0006 — Read Substack pieces from their RSS feeds, through Cloudflare, then finish going private
 
-**Status:** Accepted 2026-11-29 (reviewed and changed by Claude Fable 5.2; the owner chose A′, the relay on Cloudflare, and answered Q22 with yes)
+**Status:** Accepted 2026-11-29, built ([ADR 0007](../adr/0007-substack-feeds-through-a-relay.md)) (reviewed and changed by Claude Fable 5.2; the owner chose A′, the relay on Cloudflare, and answered Q22 with yes)
 **Carries out:** [proposal 0005](0005-private-hosting.md) (the owner confirmed "go private" again on 2026-11-29) · **Needs:** ADR 0005 (reading room), ADR 0006 (Cloudflare + Access), both merged
 
 ## Review: what changed and why

@@ -7,9 +7,12 @@
     python scripts/cloudflare.py prune-deployments --project timeleaf --keep 10
     python scripts/cloudflare.py attach-domain --project timeleaf --domain timeleaf.ee
     python scripts/cloudflare.py detach-domain --project timeleaf --domain timeleaf.ee
+    python scripts/cloudflare.py relay-build --out DIR          (the feed relay, proposal 0006)
+    python scripts/cloudflare.py verify-relay --project timeleaf-feeds
 
 Reads CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN and READER_EMAILS (comma-separated) from the
-environment. It never prints any of them: API error messages are scrubbed of all three before they
+environment, and FEED_RELAY_KEY for the two relay commands. It never prints any of them: API error
+messages are scrubbed of them before they
 are shown, and readers are reported as a count.
 
 API token permissions (dashboard names; the API reference calls "Edit" "Write"):
@@ -26,6 +29,7 @@ not be confirmed there is marked UNVERIFIED.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -33,6 +37,7 @@ import re
 import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
+from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlsplit
 
@@ -55,6 +60,14 @@ DEEP_PATH = "/read/2026-11-27/1/"
 LOGIN_SUFFIX = ".cloudflareaccess.com"
 LOGIN_PATH = "/cdn-cgi/access/login"
 MAX_PAGES = 200
+
+# The feed relay (tools/feed-relay/_worker.js): a second, tiny Pages project that is not behind Access,
+# because a workflow cannot log in by email. It answers only to a key.
+RELAY_TEMPLATE = Path(__file__).resolve().parent.parent / "tools/feed-relay/_worker.js"
+RELAY_HASH_MARK = "__KEY_SHA256__"
+RELAY_UA_MARK = "__USER_AGENT__"
+RELAY_KEY_HEADER = "X-Timeleaf-Key"
+MIN_RELAY_KEY = 32
 
 HOSTNAME = re.compile(r"(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}")
 EMAIL = re.compile(r"[a-z0-9.!#$%&'+/=?^_`{|}~-]+@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,24}")
@@ -616,6 +629,86 @@ def verify_deployment(
     return hosts, problems
 
 
+# --------------------------------------------------------------------------- the feed relay
+
+
+def relay_key(env: Mapping[str, str]) -> str:
+    key = env.get("FEED_RELAY_KEY", "").strip()
+    if len(key) < MIN_RELAY_KEY:
+        raise CloudflareError(f"FEED_RELAY_KEY must be set, and at least {MIN_RELAY_KEY} characters long")
+    return key
+
+
+def relay_build(template: Path, out: Path, key: str, user_agent: str) -> Path:
+    """Write the relay's ``_worker.js`` into ``out`` with the key's SHA-256 and the User-Agent filled in.
+
+    Only the hash is written, so neither the uploaded file nor Cloudflare ever holds the key itself.
+    """
+    source = template.read_text(encoding="utf-8")
+    for mark in (RELAY_HASH_MARK, RELAY_UA_MARK):
+        if source.count(f'"{mark}"') != 1:
+            raise CloudflareError(f'{template.name}: expected exactly one "{mark}"')
+    if '"' in user_agent or "\\" in user_agent or "\n" in user_agent:
+        raise CloudflareError("the User-Agent cannot be written into the relay")
+    digest = hashlib.sha256(key.encode()).hexdigest()
+    out.mkdir(parents=True, exist_ok=True)
+    target = out / "_worker.js"
+    target.write_text(
+        source.replace(RELAY_HASH_MARK, digest).replace(RELAY_UA_MARK, user_agent),
+        encoding="utf-8",
+        newline="\n",
+    )
+    return target
+
+
+def verify_relay(
+    client: httpx.Client,
+    host: str,
+    key: str,
+    *,
+    attempts: int = 1,
+    wait: float = 10.0,
+    sleep: Callable[[float], None] = time.sleep,
+) -> list[str]:
+    """What is wrong with the relay at ``host``, seen from outside; an empty list means it is locked.
+
+    Without the right key every request must get 404. With it, a host that is not
+    ``<name>.substack.com`` must be refused with 400, which also shows the key is the deployed one.
+    No request here reaches Substack.
+    """
+    host = hostname(host)
+    good, wrong = {RELAY_KEY_HEADER: key}, {RELAY_KEY_HEADER: "x" * len(key)}
+    feed = "/feed?host=example.substack.com"
+    checks: tuple[tuple[str, Mapping[str, str], int, str], ...] = (
+        (feed, {}, 404, "a feed without the key"),
+        (feed, wrong, 404, "a feed with a wrong key"),
+        ("/", {}, 404, "the front page without the key"),
+        ("/feed?host=example.com", good, 400, "another site"),
+        ("/feed?host=example.substack.com.example.org", good, 400, "a look-alike host"),
+        ("/feed?host=example.substack.com&path=/api", good, 400, "an extra parameter"),
+        ("/api/v1/archive?host=example.substack.com", good, 404, "another path"),
+    )
+    problems: list[str] = []
+    for attempt in range(max(1, attempts)):
+        problems = []
+        for path, headers, want, what in checks:
+            try:
+                r = client.get(
+                    f"https://{host}{path}",
+                    headers={"User-Agent": USER_AGENT, **headers},
+                    follow_redirects=False,
+                )
+                if r.status_code != want:
+                    problems.append(f"{host}: {what} got HTTP {r.status_code}, expected {want}")
+            except httpx.HTTPError as e:
+                problems.append(f"{host}: {what}: {type(e).__name__}")
+        if not problems:
+            break
+        if attempt + 1 < max(1, attempts):
+            sleep(wait)
+    return problems
+
+
 # --------------------------------------------------------------------------- command line
 
 
@@ -654,6 +747,14 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--project", required=True)
     s.add_argument("--keep", type=int, required=True)
 
+    s = sub.add_parser("relay-build", help="Write the feed relay, with the key's hash, into a folder")
+    s.add_argument("--out", required=True, type=Path)
+
+    s = sub.add_parser("verify-relay", help="Check that the feed relay answers only to its key")
+    s.add_argument("--project", required=True)
+    s.add_argument("--attempts", type=int, default=1)
+    s.add_argument("--wait", type=float, default=10.0, help="Seconds between attempts")
+
     for name, text in (("attach-domain", "Add a custom domain"), ("detach-domain", "Remove one")):
         s = sub.add_parser(name, help=f"{text} (switch-over only; see docs/runbook.md)")
         s.add_argument("--project", required=True)
@@ -665,9 +766,10 @@ def _api(env: Mapping[str, str], client: httpx.Client) -> Api:
     account, token = env.get("CLOUDFLARE_ACCOUNT_ID", "").strip(), env.get("CLOUDFLARE_API_TOKEN", "").strip()
     if not (account and token):
         raise CloudflareError("CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN must be set")
-    # Whatever the command, an error message must not carry a reader's address into a log.
+    # Whatever the command, an error message must not carry a reader's address or a key into a log.
     readers = [e for e in re.split(r"[,;\s]+", env.get("READER_EMAILS", "")) if e]
-    return Api(account, token, client, readers)
+    relay = [k for k in (env.get("FEED_RELAY_KEY", "").strip(),) if k]
+    return Api(account, token, client, [*readers, *relay])
 
 
 def _report_lock(hosts: Sequence[str], problems: Sequence[str]) -> int:
@@ -684,7 +786,24 @@ def run(args: argparse.Namespace, env: Mapping[str, str], client: httpx.Client) 
         return _report_lock(
             args.host, verify(client, args.host, paths, attempts=args.attempts, wait=args.wait)
         )
+    if args.command == "relay-build":
+        from timeleaf.fetch.http import HONEST_UA  # the relay introduces itself as capture does
+
+        relay_build(RELAY_TEMPLATE, args.out, relay_key(env), HONEST_UA)
+        print(f"feed relay written to {args.out}")
+        return 0
     api = _api(env, client)
+    if args.command == "verify-relay":
+        host, _domains = project_addresses(api, args.project)
+        problems = verify_relay(client, host, relay_key(env), attempts=args.attempts, wait=args.wait)
+        for p in problems:
+            print(f"RELAY NOT LOCKED {p}", file=sys.stderr)
+        if not problems:
+            print(f"feed relay locked: {host} answers only to its key, and only for <name>.substack.com")
+            if env.get("GITHUB_OUTPUT"):  # the capture step is told where the relay is
+                with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+                    f.write(f"relay=https://{host}\n")
+        return 1 if problems else 0
     if args.command == "verify-deployment":
         hosts, problems = verify_deployment(api, client, args.project, attempts=args.attempts, wait=args.wait)
         return _report_lock(hosts, problems)

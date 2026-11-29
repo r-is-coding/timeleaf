@@ -857,3 +857,131 @@ def test_ensure_project_says_whether_anything_was_ever_deployed(fake: FakeCloudf
     fake.deploy("abc12345", "2026-11-29T10:00:00Z")
     assert run(fake, "ensure-project", "--name", "timeleaf", env=env) == 0
     assert output.read_text(encoding="utf-8").splitlines()[2::3] == ["deployed=false", "deployed=true"]
+
+
+# --------------------------------------------------------------------------- the feed relay
+
+RELAY_KEY = "an-invented-relay-key-0123456789abcdef"
+RELAY_ENV = {**ENV, "FEED_RELAY_KEY": RELAY_KEY}
+
+
+class FakeRelay(FakeCloudflare):
+    """The deployed relay, as tools/feed-relay/_worker.js answers. ``flaw`` breaks one rule."""
+
+    def __init__(self, flaw: str = "", not_ready: int = 0) -> None:
+        super().__init__(project=True, address="timeleaf-feeds.pages.dev")
+        self.flaw, self.not_ready = flaw, not_ready
+
+    def visit(self, request: httpx.Request) -> httpx.Response:
+        assert "authorization" not in request.headers, "the Cloudflare token never goes to the relay"
+        self.visited.append(f"{request.url.host}{request.url.raw_path.decode()}")
+        if self.not_ready > 0:
+            self.not_ready -= 1
+            raise httpx.ConnectError("not there yet")
+        key = request.headers.get(cf.RELAY_KEY_HEADER, "")
+        if key != RELAY_KEY and self.flaw != ("open" if not key else "any key"):
+            return httpx.Response(404)
+        if request.url.path != "/feed" and self.flaw != "any path":
+            return httpx.Response(404)
+        host = request.url.params.get("host", "")
+        good = host.endswith(".substack.com") and list(request.url.params.keys()) == ["host"]
+        if self.flaw == "any host" or (self.flaw == "extra parameters" and host.endswith(".substack.com")):
+            good = True
+        return httpx.Response(200, text="<rss/>") if good else httpx.Response(400)
+
+
+def test_relay_build_writes_the_hash_of_the_key_and_never_the_key(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import hashlib
+
+    out = tmp_path / "relay"
+    assert cf.main(["relay-build", "--out", str(out)], env={"FEED_RELAY_KEY": RELAY_KEY}) == 0
+    assert RELAY_KEY not in capsys.readouterr().out
+    assert [p.name for p in out.iterdir()] == ["_worker.js"]
+    built = (out / "_worker.js").read_text(encoding="utf-8")
+    assert RELAY_KEY not in built and hashlib.sha256(RELAY_KEY.encode()).hexdigest() in built
+    assert "__" not in built.replace("__proto__", "")
+    assert 'const USER_AGENT = "timeleaf/' in built and "(+https://timeleaf.ee/about)" in built
+    assert "Mozilla" not in built
+
+    for env in ({}, {"FEED_RELAY_KEY": "too-short"}):
+        assert cf.main(["relay-build", "--out", str(tmp_path / "no")], env=env) == 1
+        assert "FEED_RELAY_KEY must be set" in capsys.readouterr().err
+    assert not (tmp_path / "no").exists()
+
+    template = tmp_path / "t.js"
+    template.write_text('const A = "__KEY_SHA256__"; const B = "__KEY_SHA256__";', encoding="utf-8")
+    with pytest.raises(cf.CloudflareError, match="exactly one"):
+        cf.relay_build(template, tmp_path / "x", RELAY_KEY, "timeleaf/1")
+    with pytest.raises(cf.CloudflareError, match="User-Agent"):
+        cf.relay_build(cf.RELAY_TEMPLATE, tmp_path / "x", RELAY_KEY, 'a"; evil(); "')
+
+
+def test_the_relay_template_fetches_substack_feeds_and_nothing_else() -> None:
+    """The rules, read from the file that is deployed (it was also run under Node on 2026-11-29)."""
+    js = cf.RELAY_TEMPLATE.read_text(encoding="utf-8")
+    assert r"const HOST = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.substack\.com$/;" in js
+    assert js.count("fetch(`https://${host}/feed`") == 1 and js.count("await fetch(") == 1
+    assert 'redirect: "manual"' in js
+    assert 'params.length !== 1 || params[0] !== "host" || !HOST.test(host)' in js
+    assert '"User-Agent": USER_AGENT' in js and "Mozilla" not in js
+    assert js.index("return plain(404") < js.index("url.searchParams.get"), "the key is checked first"
+    for never in ("console.", "caches", "KV", "env.", "request.cf", "eval(", "import "):
+        assert never not in js, never
+
+
+def test_verify_relay_passes_and_tells_the_capture_step_where_it_is(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake, output = FakeRelay(not_ready=2), tmp_path / "github-output"
+    env = {**RELAY_ENV, "GITHUB_OUTPUT": str(output)}
+    assert run(fake, "verify-relay", "--project", "timeleaf", "--attempts", "3", "--wait", "0", env=env) == 0
+    said = capsys.readouterr()
+    assert "feed relay locked: timeleaf-feeds.pages.dev" in said.out and RELAY_KEY not in said.out + said.err
+    assert output.read_text(encoding="utf-8") == "relay=https://timeleaf-feeds.pages.dev\n"
+    assert not any("substack.com" in v.split("/")[0] for v in fake.visited), "no request goes to Substack"
+    assert fake.writes == []
+
+
+@pytest.mark.parametrize(
+    ("flaw", "said"),
+    [
+        ("open", "a feed without the key got HTTP 200, expected 404"),
+        ("any key", "a feed with a wrong key got HTTP 200, expected 404"),
+        ("any host", "another site got HTTP 200, expected 400"),
+        ("extra parameters", "an extra parameter got HTTP 200, expected 400"),
+        ("any path", "another path got HTTP 200, expected 404"),
+    ],
+)
+def test_verify_relay_fails_on_every_broken_rule(
+    flaw: str, said: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    output = tmp_path / "github-output"
+    env = {**RELAY_ENV, "GITHUB_OUTPUT": str(output)}
+    assert run(FakeRelay(flaw), "verify-relay", "--project", "timeleaf", "--wait", "0", env=env) == 1
+    err = capsys.readouterr().err
+    assert f"RELAY NOT LOCKED timeleaf-feeds.pages.dev: {said}" in err and RELAY_KEY not in err
+    assert not output.exists(), "capture is not pointed at a relay that failed its check"
+
+
+def test_verify_relay_needs_the_key_and_a_relay_that_answers(capsys: pytest.CaptureFixture[str]) -> None:
+    assert run(FakeRelay(), "verify-relay", "--project", "timeleaf") == 1
+    assert "FEED_RELAY_KEY must be set" in capsys.readouterr().err
+    down = FakeRelay(not_ready=100)
+    assert (
+        run(down, "verify-relay", "--project", "timeleaf", "--attempts", "2", "--wait", "0", env=RELAY_ENV)
+        == 1
+    )
+    assert "ConnectError" in capsys.readouterr().err and len(down.visited) == 14
+    assert run(FakeCloudflare(), "verify-relay", "--project", "timeleaf", env=RELAY_ENV) == 1
+    assert "missing" in capsys.readouterr().err
+
+
+def test_the_relay_key_is_scrubbed_from_api_errors(capsys: pytest.CaptureFixture[str]) -> None:
+    def leaky(request: httpx.Request) -> httpx.Response:
+        return fail(403, 10000, f"denied for {RELAY_KEY}")
+
+    with httpx.Client(transport=httpx.MockTransport(leaky)) as client:
+        assert cf.main(["verify-relay", "--project", "timeleaf"], env=RELAY_ENV, client=client) == 1
+    assert RELAY_KEY not in capsys.readouterr().err

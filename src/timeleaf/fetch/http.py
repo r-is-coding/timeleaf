@@ -9,7 +9,7 @@ import ipaddress
 import random
 import socket
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -115,6 +115,7 @@ class Http:
         self.health = Health()
         self._ua = HONEST_UA
         self._last: float = 0.0
+        self.last_error: str | None = None  # why the newest request failed ("HTTP 403"); None after a success
 
     def _fall_back(self, status: int) -> bool:
         """Switch to a browser User-Agent after a first 403, if allowed. True means: try again."""
@@ -153,6 +154,7 @@ class Http:
                 else:
                     data = r.json()
                     self.health.ok += 1
+                    self.last_error = None
                     return data
             except RefusedAddress:
                 err = "refused address"
@@ -161,6 +163,7 @@ class Http:
                 err = type(e).__name__
             self.sleep(min(2**attempt + random.random(), 20))  # noqa: S311 - jitter, not crypto
         self.health.failed.append(f"{url[:90]} ({err})")
+        self.last_error = err
         return None
 
     def get(
@@ -171,16 +174,20 @@ class Http:
         max_bytes: int | None = None,
         seconds: float | None = None,
         retries: int | None = None,
+        headers: Mapping[str, str] | None = None,
     ) -> Fetched | None:
         """GET raw bytes (a web page, an image). Returns None after retries, or when the body is too big
         or takes longer than ``seconds`` to read. Those two are abandoned at once and not retried.
+        ``headers`` are sent as well as the User-Agent and Accept, and never logged.
         """
+        extra = dict(headers or {})
         err = "no attempt"
         for attempt in range(self.retries if retries is None else retries):
             self._throttle()
-            headers = {"User-Agent": self._ua, "Accept": accept}
             try:
-                with self.client.stream("GET", url, headers=headers) as r:
+                with self.client.stream(
+                    "GET", url, headers={**extra, "User-Agent": self._ua, "Accept": accept}
+                ) as r:
                     if self._fall_back(r.status_code):
                         err = "HTTP 403"
                         continue
@@ -195,6 +202,7 @@ class Http:
                             err = body
                             break
                         self.health.ok += 1
+                        self.last_error = None
                         return Fetched(body, r.headers.get("content-type", ""), str(r.url))
             except RefusedAddress:
                 err = "refused address"
@@ -203,6 +211,7 @@ class Http:
                 err = type(e).__name__
             self.sleep(min(2**attempt + random.random(), 20))  # noqa: S311 - jitter, not crypto
         self.health.failed.append(f"{url[:90]} ({err})")
+        self.last_error = err
         return None
 
     def close(self) -> None:
