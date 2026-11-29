@@ -1,5 +1,5 @@
 {% extends "base.html.j2" %}
-{# The cover and the five-minute layer of one edition. docs/DESIGN.md, "Skyline". #}
+{# The cover and the five-minute layer of one edition. docs/DESIGN.md. #}
 {% block title %}{{ site.publication }} No. {{ e.number }} · {{ e.range }}{% endblock %}
 {% block description %}{{ e.lede }}{% endblock %}
 {% block og_type %}article{% endblock %}
@@ -31,25 +31,14 @@
 <header class="mast">
   <h1>{{ site.publication }}</h1>
   <p class="issue">No. {{ e.number }} · <span class="wide">{{ e.date.strftime("%A") }} </span>{{ e.date | longdate }}</p>
-  {% if dateline %}
-  <p class="sky-line">{{ dateline }}</p>
-  {% endif %}
 </header>
-{% if sky_picture %}
-<figure class="skyline">
-  <div class="ground">
-    {{ sky_picture }}
-    {% if sky_links %}
-    <nav class="sky-wide" aria-label="This week's skyline">
-      {{ sky_links }}
-    </nav>
+<div class="front">
+  <div class="opening">
+    <p class="lede">{{ e.lede }}</p>
+    {% if lead %}
+    <p class="size"><b>{{ size_line }}.</b> {{ here_line }}</p>
     {% endif %}
   </div>
-  <figcaption><b>{{ size_line }}.</b> <span>{{ here_line }}{% if sky_links %}<span class="wide"> Red spires are unread.</span>{% endif %}</span></figcaption>
-</figure>
-{% endif %}
-<div class="front">
-  <p class="lede">{{ e.lede }}</p>
   {% if lead %}
   <article class="lead" id="{{ lead.anchor }}">
     <p class="kicker">Start here{% if lead.item.kicker %} · {{ lead.item.kicker }}{% endif %}{% if lead.mins %} · {{ lead.mins }} min{% endif %}</p>
@@ -70,7 +59,7 @@
       <h3>{{ s.title }}</h3>
       <ol start="{{ entries[0].n }}">
         {% for x in entries %}
-        <li><a href="{{ hrefs[x.n] }}">{{ spire[x.n] }}<span class="t">{{ x.item.title }}</span>{% if x.mins %} <span class="m">{{ x.mins }} min</span>{% endif %}</a></li>
+        <li><a href="{{ hrefs[x.n] }}"><span class="t">{{ x.item.title }}</span>{% if x.mins %} <span class="m">{{ x.mins }} min</span>{% endif %}</a></li>
         {% endfor %}
       </ol>
     </div>
@@ -114,7 +103,7 @@
   <div><h2>How it was made</h2><p>Drafted by {{ e.colophon.model }}{% if e.colophon.cost_usd is not none %} for ${{ '%.2f' | format(e.colophon.cost_usd) }}{% endif %}, then read and approved by a person.</p></div>
   {% endif %}
   {% if e.weather %}
-  <div><h2>The sky</h2><p>The week's weather over {{ e.weather.place }}, {{ e.range }}. <a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a></p></div>
+  <div><h2>The sunset</h2><p>Sunset time for {{ e.weather.place }}: <a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a></p></div>
   {% endif %}
 </div>
 <nav class="pager" aria-label="Editions">

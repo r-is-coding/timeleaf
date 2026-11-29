@@ -120,11 +120,11 @@ def test_reading_room_page(private: Path, edition1: Edition) -> None:
     html = page(private, 1)
     item = edition1.items[0]
     assert html.count("<h1") == 1 and '<h1 class="read-title">On Small Gardens</h1>' in html
-    # the strip: where you are, measured from the captured text (1,200 words), and the way back
+    # above the article: where you are, measured from the captured text (1,200 words), and the way back
     assert '<p class="where">Front page · 1 of 17 · 6 min</p>' in html
-    assert '<a href="/editions/2026-11-27/#index" aria-label="Back to the index. Piece 1 of 17.">' in html
+    assert '<a href="/editions/2026-11-27/#index">Index</a>' in html
     assert html.index('class="strip"') < html.index("<article") < html.index('class="prose"')
-    assert html.count('<path class="here"') == 1 and html.count('<path class="todo"') == 16
+    assert "<svg" not in html and "<path" not in html  # in words, not drawn (proposal 0008)
     assert f'<p class="kicker">{item.kicker}</p>' in html
     assert '<p class="meta">Ada Example · Field Notes · 24 November 2026</p>' in html
     assert "<b>Why it is here</b>" in html and SECRET in html
@@ -167,7 +167,7 @@ def test_paywalled_failed_and_uncaptured_pages(private: Path, edition1: Edition)
     last = page(private, 17)
     assert 'rel="next"' not in last and 'rel="prev"' in last
     assert '<p class="left">That is all for this week.</p>' in last and "pieces left" not in last
-    assert last.count('<path class="done"') == 16 and '<path class="todo"' not in last
+    assert '<p class="where">' in last and " · 17 of 17" in last
     assert '<p class="left">1 piece left · about ' in page(private, 16)
 
 
@@ -176,9 +176,7 @@ def test_edition_links_into_the_reading_room(private: Path, edition1: Edition) -
     # captured: title and index line open the reading room, and the original is a secondary link
     assert '<a href="/read/2026-11-27/1/" class="in">' in html
     assert '<a href="/read/2026-11-27/2/" class="in">' in html
-    assert '<li><a href="/read/2026-11-27/1/"><svg class="spire"' in html
-    # the spire on the cover leads to the same place, under its accessible name
-    assert '<a href="/read/2026-11-27/1/" aria-label="' in html and '<a href="#item-3" aria-label="' in html
+    assert '<li><a href="/read/2026-11-27/1/"><span class="t">' in html
     # lengths are measured from the captures: item 1 is 1,200 words, so 6 minutes, here and in the index
     assert '<p class="kicker">Start here · Movement · 6 min</p>' in html
     assert f'<a href="{edition1.items[0].url}">original</a>' in html

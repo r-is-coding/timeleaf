@@ -1,6 +1,6 @@
 # Proposal 0008 — Plain paper, live sky
 
-**Status:** Accepted 2026-11-29, see [DECISIONS.md](DECISIONS.md) round 4 · 2026-11-29 · **Author:** Claude (Fable 5.2)
+**Status:** Accepted 2026-11-29, see [DECISIONS.md](DECISIONS.md) round 4; steps 1, 2 and 4 built, step 3 (live weather) to do · 2026-11-29 · **Author:** Claude (Fable 5.2)
 **Replaces:** the Skyline look from [proposal 0004](0004-skyline.md), keeping its type, its usability rules and its day and night by the sun
 **Mock-up:** <https://claude.ai/artifact/BUBhetmXZ1oaDgQF1Gitpe> (private to the owner; move the dials)
 

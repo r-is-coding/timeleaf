@@ -200,7 +200,7 @@ def test_no_third_party_requests(built: Path) -> None:
 def test_head_has_csp_canonical_and_lang(built: Path) -> None:
     html = (built / "index.html").read_text(encoding="utf-8")
     assert html.startswith("<!doctype html>")
-    assert '<html lang="en" class="tint-wet" data-lat="58.38" data-lon="26.73">' in html
+    assert '<html lang="en" data-lat="58.38" data-lon="26.73">' in html
     assert "Content-Security-Policy" in html and "script-src 'self'" in html
     assert "style-src 'self'" in html and "unsafe" not in html and "script-src 'none'" not in html
     assert '<link rel="canonical" href="https://timeleaf.ee/editions/2026-11-27/">' in html
@@ -253,7 +253,7 @@ def test_item_without_mins_has_no_time(tmp_path: Path, site: SiteConfig, edition
     e.sections[0].items[1].body = "word " * 700  # a long summary of ours is not the piece's reading time
     c = contents(e)
     assert c.entries[1].mins is None
-    assert c.entries[1].words == 700  # its spire stands for the summary; no reading time is claimed
+    assert c.entries[1].words == 700  # its length is the summary's; no reading time is claimed
     assert c.words == 2 * 10 * 230 + 700 and c.mins == 24
     html = _render(tmp_path, site, e)
     assert html.count('<span class="m">') == 2
@@ -327,7 +327,7 @@ def test_edition_with_no_items_renders(tmp_path: Path, site: SiteConfig, edition
     html = _render(tmp_path, site, e)
     assert html.count("<h1") == 1 and e.lede in html
     assert 'class="index"' not in html and 'href="#index"' not in html and "<section" not in html
-    assert "<svg" not in html and "<figure" not in html  # no pieces, no skyline
+    assert "<svg" not in html and 'class="size"' not in html  # no pieces, nothing to size
     assert "That is all for this week." in html
 
 
@@ -335,12 +335,12 @@ def test_edition_has_index_totals_and_orientation(built: Path, edition1: Edition
     html = (built / "index.html").read_text(encoding="utf-8")
     c = contents(edition1)
     assert '<nav class="index" id="index" aria-labelledby="index-h">' in html
-    assert f"<b>{size_line(c)}.</b> <span>{here_line(c)}" in html
+    assert f"<b>{size_line(c)}.</b> {here_line(c)}</p>" in html
     assert size_line(c) == "17 pieces · 50,700 words · about 3 h 40 min"
     assert here_line(c) == "Or five minutes, on this page."
     for x in c.entries:
         assert html.count(f'id="{x.anchor}"') == 1
-        assert html.count(f'href="#{x.anchor}"') == 2  # its index row, and its spire on wide screens
+        assert html.count(f'href="#{x.anchor}"') == 1  # its index row
         assert f" · {x.n} of {c.count}</p>" in html
     assert html.count("Why it is here") == sum(1 for i in edition1.items if i.why)
     assert "That is all for this week." in html
@@ -460,52 +460,3 @@ def _luminance(colour: str) -> float:
 def contrast(a: str, b: str) -> float:
     hi, lo = sorted((_luminance(a), _luminance(b)), reverse=True)
     return (hi + 0.05) / (lo + 0.05)
-
-
-def palettes() -> dict[str, dict[str, str]]:
-    """Every palette a page can wear, read from the stylesheet: four day tints and the night edition."""
-    css = (STATIC / "style.css").read_text(encoding="utf-8")
-
-    def tokens(selector: str) -> dict[str, str]:
-        blocks = re.findall(re.escape(selector) + r"\{([^}]*)\}", css)
-        found = [t for t in (dict(re.findall(r"--(\w+):(#[0-9a-f]{6})", b)) for b in blocks) if t]
-        assert len(found) == 1, selector
-        return found[0]
-
-    neutral = tokens("\n:root")
-    out = {"cloudy": neutral}
-    for tint in ("clear", "wet", "snow"):
-        out[tint] = {**neutral, **tokens(f"\n:root.tint-{tint}")}
-        assert out[tint]["paper"] != neutral["paper"]
-    night = tokens('@media (prefers-color-scheme:dark){:root:not([data-theme="light"])')
-    forced = tokens('\n:root[data-theme="dark"]')
-    assert night == forced, "the two night-edition blocks must stay identical"
-    assert set(neutral) == set(night)
-    out["night"] = night
-    return out
-
-
-def test_every_tint_and_the_night_edition_meet_wcag() -> None:
-    """docs/DESIGN.md: text is 7:1 or better on every paper; the accent, where it is text, at least 4.5:1."""
-    found = palettes()
-    assert set(found) == {"clear", "cloudy", "wet", "snow", "night"}
-    assert len({t["paper"] for t in found.values()}) == 5
-    for name, t in found.items():
-        for text in ("ink", "muted"):
-            assert contrast(t[text], t["paper"]) >= 7, (name, text)
-        assert contrast(t["accent"], t["paper"]) >= 4.5, name
-        assert contrast(t["paper"], t["ink"]) >= 7, name  # the "next" card, buttons, the skip link
-        assert contrast(t["ink"], t["wash"]) >= 7, name  # form fields and preformatted text
-        for text in ("muted", "accent"):
-            assert contrast(t[text], t["wash"]) >= 4.5, (name, text)
-        # things drawn, not read (WCAG 1.4.11): unread spires and the strip's pieces still to come
-        assert contrast(t["accent"], t["paper"]) >= 3 and contrast(t["faint"], t["paper"]) >= 3, name
-        assert contrast(t["rule"], t["paper"]) < 3, "hairlines are decoration and must stay quiet"
-
-
-def test_each_weather_state_has_a_tint_in_the_stylesheet() -> None:
-    from timeleaf import sky
-
-    assert sky.TINTS == {"clear": "clear", "cloudy": "cloudy", "rain": "wet", "snow": "snow"}
-    assert sky.tint(None) == "cloudy"
-    assert set(sky.TINTS.values()) | {"night"} == set(palettes())

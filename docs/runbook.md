@@ -261,17 +261,17 @@ Only after stage C has held for a day. Each step is its own pull request or comm
 
 ## Weather and the sun
 
-Each edition shows the week's sky over the reader's city behind its skyline, says it in one line under the masthead, and takes its paper tint from it ([DESIGN.md](DESIGN.md)). The city is `place` in the reader's `reader.json`.
+The paper takes its colour from the sky over the reader's city at the moment a page is opened, and its day or night edition from the sun ([DESIGN.md](DESIGN.md), *The sky*). The week's weather is still stored with each edition; only the sunset of the edition's day is shown from it. The city is `place` in the reader's `reader.json`.
 
 ```bash
 uv run timeleaf weather [--reader <id>] [readers/<id>/editions/DATE.json]   # default: the latest edition
 ```
 
 - **What it does.** One request to Open-Meteo's forecast API for the edition's day and the seven before it, in the place's time zone. Each day becomes one of four states (clear, cloudy, rain, snow) and is stored in the edition file under `weather`, with temperatures, precipitation, sunshine hours, sunrise and sunset. `timeleaf edit` does the same for every new edition of a reader who has a `place`.
-- **It never blocks an edition.** If the request fails for any reason, the command says so, exits 0 and leaves the file alone; `edit` writes the edition without weather. Such an edition has the neutral (cloudy) tint, no sky strips, no dateline line and no sunset line. Run `timeleaf weather` later to add them; it reaches about 90 days back.
-- **The build needs no network.** Everything drawn or said about the weather comes from the edition file, so old editions keep their sky and rebuild identically.
-- **Credit.** The data is CC BY 4.0: the colophon and the about page link "Weather data by Open-Meteo.com". Keep that link wherever the weather is shown.
-- **Day and night.** `static/sun.js`, the site's only script, sets the day or night edition from the sun's position over `place` (rounded to two decimals in the page). A reader without a `place` gets no script, and their pages follow the device's light or dark setting. If you change the script, `tests/test_skyline.py` checks its maths with `node` (the tests are skipped where `node` is missing).
+- **It never blocks an edition.** If the request fails for any reason, the command says so, exits 0 and leaves the file alone; `edit` writes the edition without weather. Such an edition has no sunset line. Run `timeleaf weather` later to add it; it reaches about 90 days back.
+- **The build needs no network.** The sunset line comes from the edition file; the colour is worked out in the reader's browser.
+- **Credit.** The data is CC BY 4.0: the colophon links "Weather data by Open-Meteo.com". Keep that link wherever the weather is shown.
+- **Day, night and colour.** `static/sun.js`, the site's only script, sets the day or night edition and the paper's colour from the sun's position over `place` (rounded to two decimals in the page). A reader without a `place` gets no script, and their pages follow the device's light or dark setting. If you change the script, `tests/test_sky.py` checks its maths, its colours and their contrast with `node` (the tests are skipped where `node` is missing).
 
 ## Changing what an edition "cannot see"
 

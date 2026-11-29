@@ -42,7 +42,7 @@ readers/<id>/      everything about one reader: reader.json (paper name, city, s
                    editions/ (one JSON file per edition: the source of truth),
                    library/ (captured full texts for the reading room; git-ignored, see docs/adr/0005)
 config/site.json   the site: domain, indexing, feedback form, primary_reader
-src/timeleaf/      fetch/ (candidates, weather) · edit/ (prompt.md + Claude call) · validate.py · blind.py · readers.py · sky.py (the week's weather in words) · capture/ (reading room) · build/ (Jinja templates, the skyline, CSS, fonts, sun.js)
+src/timeleaf/      fetch/ (candidates, weather) · edit/ (prompt.md + Claude call) · validate.py · blind.py · readers.py · sky.py (the sunset line) · capture/ (reading room) · build/ (Jinja templates, CSS, fonts, sun.js)
 tests/             no network; fixtures (an invented second reader) + golden snapshot of edition 1
 docs/              PRINCIPLES.md · PLAN.md · runbook.md · onboarding.md · proposals/ · adr/ · schemas/
 prototype/         the original scripts, frozen for reference
@@ -53,7 +53,7 @@ A reader's folder is private to that reader and the owner of Timeleaf. While thi
 ## Docs
 
 - **[docs/PRINCIPLES.md](docs/PRINCIPLES.md)**: intent, values, user stories.
-- **[docs/DESIGN.md](docs/DESIGN.md)**: the Skyline design: principle, tokens, components, the one script.
+- **[docs/DESIGN.md](docs/DESIGN.md)**: the design (plain paper, live sky): principle, tokens, components, the one script.
 - **[docs/PLAN.md](docs/PLAN.md)**: architecture, milestones, standards, open questions.
 - **[docs/runbook.md](docs/runbook.md)**: the weekly cycle, readers, failures, secrets, changing things.
 - **[docs/onboarding.md](docs/onboarding.md)**: the questionnaire a new reader fills in.

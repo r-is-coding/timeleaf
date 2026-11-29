@@ -1,6 +1,6 @@
-/* Timeleaf, the "Skyline" design. See docs/DESIGN.md for the principle, the tokens and the rules.
-   One signature (the skyline: each piece a spire as tall as it is long), one tie to the physical world
-   (the week's sky over the reader's city), and everything else quiet: one ink, one accent, nothing moves.
+/* Timeleaf: plain paper under a live sky. See docs/DESIGN.md for the principle, the tokens and the rules.
+   One tie to the physical world (the paper takes a share of the colour of the sky over the reader's city,
+   now), and everything else quiet: one ink, one accent, no drawings, nothing moves.
    Fonts are self-hosted (SIL OFL 1.1): Fraunces (display, variable opsz + wght) and Source Serif 4 (text).
    A browser only downloads the faces and subsets a page actually uses. */
 
@@ -17,8 +17,8 @@
 @font-face{font-family:"Timeleaf Text Fallback";font-style:italic;src:local("Georgia Italic");size-adjust:97%}
 @font-face{font-family:"Timeleaf Display Fallback";font-weight:100 900;src:local("Georgia");size-adjust:104%}
 
-/* Tokens. The day edition's paper is tinted by the week's weather; the class on <html> picks one of four
-   tints. Cloudy is the neutral one and the fallback when an edition has no weather. */
+/* Tokens. These are the neutral papers, for a page without the script. With it, static/sun.js sets
+   --paper, --wash, --muted, --rule and --sky on <html> from the sky at this moment. */
 :root{
 --paper:#eeeeea;--wash:#e3e3dd;--ink:#17140f;--muted:#4f4b44;--rule:#cbcbc4;--faint:#7b827d;--accent:#b92d14;
 --display:"Fraunces","Timeleaf Display Fallback",Georgia,serif;
@@ -26,17 +26,14 @@
 --gutter:22px;--measure:66ch;
 --s1:8px;--s2:16px;--s3:24px;--s4:40px;--s5:64px;
 color-scheme:light}
-:root.tint-clear{--paper:#e8f0f5;--wash:#dbe6ed;--muted:#4a4f55;--rule:#c2cdd5}
-:root.tint-wet{--paper:#e9eeec;--wash:#dde4e1;--rule:#c3cac6}
-:root.tint-snow{--paper:#f7f8f9;--wash:#eceef0;--rule:#d3d6d9}
-/* Night edition: its own palette (blue-black, cream type, a warmer accent), the same on every tint.
+/* Night edition: its own palette (blue-black, cream type, a warmer accent).
    static/sun.js sets data-theme by the sun over the reader's city; without it the device's setting decides. */
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--paper:#12151c;--wash:#1c202a;--ink:#ece5d5;--muted:#b3ad9f;--rule:#363c4a;--faint:#626a7a;--accent:#ff8a6b;color-scheme:dark}}
 :root[data-theme="dark"]{--paper:#12151c;--wash:#1c202a;--ink:#ece5d5;--muted:#b3ad9f;--rule:#363c4a;--faint:#626a7a;--accent:#ff8a6b;color-scheme:dark}
 
 *,*::before,*::after{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
-body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--text);font-size:1.1875rem;line-height:1.5;overflow-wrap:break-word;font-optical-sizing:auto;font-synthesis:none;text-rendering:optimizeLegibility}
+body{margin:0;border-top:10px solid var(--sky,transparent);background:var(--paper);color:var(--ink);font-family:var(--text);font-size:1.1875rem;line-height:1.5;overflow-wrap:break-word;font-optical-sizing:auto;font-synthesis:none;text-rendering:optimizeLegibility}
 h1,h2,h3,p,ol,ul,figure{margin:0}
 ol,ul{padding:0}
 .wrap{max-width:1120px;margin:0 auto;padding-block:0 var(--s5);padding-left:max(var(--gutter),env(safe-area-inset-left,0px));padding-right:max(var(--gutter),env(safe-area-inset-right,0px))}
@@ -55,7 +52,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{
 /* Labels: the small voice. Fraunces capitals, letterspaced. */
 .label,.topnav,.kicker,.index h3,.opener h2,.why b,.colophon h2,.pager,.archive .no,.feedback label{font-family:var(--display);font-weight:600;font-size:.875rem;line-height:1.3;letter-spacing:.08em;text-transform:uppercase;font-variant-numeric:lining-nums}
 /* Small print: datelines, sources, times. Never below 14px, always in the muted ink. */
-.issue,.sky-line,.meta,.folio,.index .m,.sunset,.colophon{font-size:.9375rem;line-height:1.45;color:var(--muted)}
+.issue,.meta,.folio,.index .m,.sunset,.colophon{font-size:.9375rem;line-height:1.45;color:var(--muted)}
 
 /* Top navigation */
 .topnav{display:flex;justify-content:space-between;align-items:center;gap:var(--s2)}
@@ -66,32 +63,15 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{
 /* Small phones: tighter tracking and padding so the site name and all three links fit on one line. */
 @media (max-width:400px){.topnav{gap:0}.topnav,.topnav a{letter-spacing:.03em}.topnav a{padding:0 6px}.topnav ul{margin-right:-6px}}
 
-/* Masthead: small. The skyline carries the identity, so the name only has to say whose paper this is. */
+/* Masthead: small. The name only has to say whose paper this is. */
 .mast{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:6px var(--s3);padding-top:var(--s1)}
 .mast h1,.title{font-family:var(--display);font-weight:900;font-variation-settings:"opsz" 144;font-size:2.125rem;line-height:1;letter-spacing:-.02em;text-wrap:balance;overflow-wrap:anywhere}
-.sky-line{flex-basis:100%;font-style:italic}
-
-/* The skyline on the cover: the week's sky, the spires standing on one ground line, then the edition's size.
-   Two drawings of the same thing: a picture for narrow screens, links for wide ones (docs/DESIGN.md). */
-.skyline{margin-top:26px}
-.ground{border-bottom:2px solid var(--ink)}
-.sky{display:block;width:100%;height:auto}
-.sky .tone,.sky .hair,.sky .flake,.sky .bar{fill:var(--ink)}
-.sky .hair{fill-opacity:.17}
-.sky .flake{fill-opacity:.45}
-.sky .sun{fill:none;stroke:var(--ink);stroke-width:1.5px;vector-effect:non-scaling-stroke}
-.sky .hit{fill:none;pointer-events:all}
-.sky-wide{display:none}
-/* Read marks without tracking: the browser recolours a visited link's spire. Only colour may change here. */
-.sky-links a .bar{fill:var(--accent)}
-.sky-links a:visited .bar{fill:var(--ink)}
-.sky-links a:hover .bar{stroke:var(--ink);stroke-width:2px;vector-effect:non-scaling-stroke}
-.sky-links a:focus-visible{outline:3px solid var(--accent);outline-offset:-3px}
-.skyline figcaption{margin-top:10px;font-size:1rem;line-height:1.4;color:var(--muted)}
-.skyline figcaption b{font-family:var(--display);font-weight:600;color:var(--ink);font-variant-numeric:lining-nums}
 
 /* Cover: the week in a sentence, the piece to start with, the index. */
 .lede{font-size:1.3125rem;line-height:1.42;max-width:30em;padding-top:26px;text-wrap:pretty}
+/* The size of the read, in words. */
+.size{margin-top:var(--s2);font-size:1rem;line-height:1.4;color:var(--muted)}
+.size b{font-family:var(--display);font-weight:600;color:var(--ink);font-variant-numeric:lining-nums}
 .lead{margin-top:var(--s3);padding-top:14px;border-top:2px solid var(--ink)}
 .lead h2{font-family:var(--display);font-weight:900;font-size:1.75rem;line-height:1.06;letter-spacing:-.015em;text-wrap:balance;margin-top:var(--s1)}
 
@@ -100,14 +80,12 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{
 .index h3{padding:var(--s1) 0;border-top:2px solid var(--ink)}
 .index-sec + .index-sec h3{margin-top:18px}
 .index ol{list-style:none}
-/* One row is one link: its own spire, the headline, the minutes. */
-.index a{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:0 12px;align-items:end;min-height:52px;padding:6px 0;border-top:1px solid var(--rule);text-decoration:none;font-size:1.0625rem;line-height:1.3}
-.index .spire{display:block;fill:var(--accent)}
+/* One row is one link: the headline, the minutes. */
+.index a{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;align-items:baseline;min-height:52px;padding:6px 0;border-top:1px solid var(--rule);text-decoration:none;font-size:1.0625rem;line-height:1.3}
 .index .t{text-wrap:pretty}
 .index .m{white-space:nowrap;font-variant-numeric:lining-nums tabular-nums}
 .index a:hover{color:inherit}
 .index a:visited{color:var(--muted)}
-.index a:visited .spire{fill:var(--ink)}
 .index a:hover .t,.index a:focus-visible .t{text-decoration:underline;text-decoration-color:var(--accent);text-decoration-thickness:2px;text-underline-offset:.18em}
 
 /* Section opener: a rule, the name as a label, one line of note. */
@@ -181,10 +159,7 @@ section{margin-top:var(--s4)}
 .feedback button{justify-self:start;font-family:var(--display);font-weight:600;font-size:1rem;min-height:48px;background:var(--ink);color:var(--paper);border:0;border-radius:0;padding:0 var(--s3);margin-top:var(--s1);cursor:pointer}
 .feedback button:hover{text-decoration:underline}
 
-/* From 600px each spire has room to be a link, so the linked skyline replaces the picture. */
 @media (min-width:600px){
-.sky-narrow{display:none}
-.sky-wide{display:block}
 .wide{display:inline}
 }
 /* Wide screens: more air, larger type, the dateline beside the name, the index in two columns. */
@@ -194,11 +169,8 @@ body{font-size:1.25rem}
 .mast{padding-top:var(--s2);column-gap:.35em}
 .mast h1{margin-right:var(--s3)}
 .mast h1,.title{font-size:2.875rem}
-.issue{order:3;font-size:1rem}
-.sky-line{order:2;flex:1 1 auto;text-align:right;font-size:1rem}
-.sky-line::after{content:" ·";font-style:normal}
-.skyline{margin-top:30px}
-.skyline figcaption{margin-top:14px;font-size:1.125rem}
+.issue{font-size:1rem}
+.size{font-size:1.125rem}
 .lede{font-size:1.625rem;line-height:1.36;padding-top:34px}
 .lead h2{font-size:2.125rem}
 .index-cols{columns:2;column-gap:var(--s4)}
