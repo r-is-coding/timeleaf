@@ -12,8 +12,9 @@ import warnings
 from collections import Counter
 from dataclasses import dataclass, field
 from email.utils import parsedate_to_datetime
+from pathlib import Path
 from typing import Any, Literal
-from urllib.parse import quote, urlsplit
+from urllib.parse import urlsplit
 
 from lxml import etree
 
@@ -65,13 +66,26 @@ def substack_slug(url: str) -> str | None:
 #
 # GitHub's runners are refused by everything under substack.com (HTTP 403 on 11 of 12 runners, for
 # feeds and the API alike, 2026-11-29), while a publication's feed answers Cloudflare and home
-# connections and carries each free post whole. So the feed is asked first, and from a refused
-# network it is asked through Timeleaf's own relay on Cloudflare (tools/feed-relay, proposal 0006).
+# connections and carries each free post whole. So the feed is asked first, and on a refused
+# network the deploy fetches those feeds beforehand through Timeleaf's relay on Cloudflare
+# (tools/feed-relay, ADR 0007). Substack judges the client that calls the relay: curl gets the feed,
+# Python's client a 403 (tested 2026-11-29), so that step uses curl and capture reads its files.
+
+
+def substack_hosts(urls: list[str]) -> list[str]:
+    """The ``<name>.substack.com`` hosts of the Substack posts among ``urls``, sorted, each once."""
+    hosts = set()
+    for url in urls:
+        host = (urlsplit(url).hostname or "").lower()
+        if substack_slug(url) and RELAY_HOST.fullmatch(host):
+            hosts.add(host)
+    return sorted(hosts)
+
 
 FEED_ACCEPT = "application/rss+xml, application/xml;q=0.9, text/xml;q=0.8"
 FEED_MIMES = {"application/rss+xml", "application/xml", "text/xml"}
 RELAY_HOST = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.substack\.com")
-RELAY_KEY_HEADER = "X-Timeleaf-Key"
+ADVANCE = "fetched in advance"
 _CONTENT = "{http://purl.org/rss/1.0/modules/content/}encoded"
 _CREATOR = "{http://purl.org/dc/elements/1.1/}creator"
 # How a feed ends a paid post: the free part, then a paragraph that is only a link back to the post.
@@ -83,34 +97,47 @@ _TAGS = re.compile(r"<[^>]+>")
 class Feeds:
     """Substack feeds, fetched once per host per run.
 
-    ``relay`` and ``key`` point at Timeleaf's feed relay. It is asked only for ``<name>.substack.com``
-    and only after that host refused this machine with a 403; its own 403 or 429 is a no (value 11).
+    ``folder`` holds feeds fetched in advance as ``<host>.xml`` (in the deploy, through Timeleaf's relay,
+    by a step that parses nothing; proposal 0006). One is used only for ``<name>.substack.com`` and only
+    after that host refused this machine with a 403. A feed the relay could not get is simply missing.
     """
 
     http: Http
-    relay: str | None = None
-    key: str | None = None
+    folder: Path | None = None
     _seen: dict[str, list[etree._Element]] = field(default_factory=dict)
-    # What each feed request came to, for the run's log: ("direct" or "relay", "ok" or the error).
+    # What each feed came to, for the run's log: ("direct" or "fetched in advance", "ok" or the error).
     outcomes: Counter[tuple[str, str]] = field(default_factory=Counter)
 
-    def _ask(self, route: str, url: str, headers: dict[str, str] | None = None) -> bytes | None:
-        got = self.http.get(url, accept=FEED_ACCEPT, max_bytes=MAX_PAGE_BYTES, headers=headers)
+    def _ask(self, url: str) -> bytes | None:
+        got = self.http.get(url, accept=FEED_ACCEPT, max_bytes=MAX_PAGE_BYTES)
         if got is None:
-            self.outcomes[route, self.http.last_error or "failed"] += 1
+            self.outcomes["direct", self.http.last_error or "failed"] += 1
             return None
         if got.mime not in FEED_MIMES:
-            self.outcomes[route, "not a feed"] += 1
+            self.outcomes["direct", "not a feed"] += 1
             return None
-        self.outcomes[route, "ok"] += 1
+        self.outcomes["direct", "ok"] += 1
         return got.content
 
+    def _read(self, host: str) -> bytes | None:
+        assert self.folder is not None
+        path = self.folder / f"{host}.xml"
+        try:
+            if not path.is_file() or path.stat().st_size > MAX_PAGE_BYTES:
+                self.outcomes[ADVANCE, "missing"] += 1
+                return None
+            data = path.read_bytes()
+        except OSError:
+            self.outcomes[ADVANCE, "missing"] += 1
+            return None
+        self.outcomes[ADVANCE, "ok"] += 1
+        return data
+
     def _fetch(self, scheme: str, host: str) -> bytes | None:
-        data = self._ask("direct", f"{scheme}://{host}/feed")
+        data = self._ask(f"{scheme}://{host}/feed")
         refused = data is None and self.http.last_error == "HTTP 403"
-        if refused and self.relay and self.key and RELAY_HOST.fullmatch(host):
-            url = f"{self.relay.rstrip('/')}/feed?host={quote(host, safe='')}"
-            data = self._ask("relay", url, {RELAY_KEY_HEADER: self.key})
+        if refused and self.folder is not None and RELAY_HOST.fullmatch(host):
+            data = self._read(host)
         return data
 
     def summary(self) -> str:
@@ -118,12 +145,12 @@ class Feeds:
         if not self.outcomes:
             return ""
         parts = []
-        for route in ("direct", "relay"):
+        for route in ("direct", ADVANCE):
             got = sorted((what, n) for (r, what), n in self.outcomes.items() if r == route)
             if got:
                 parts.append(f"{route}: " + ", ".join(f"{n} {what}" for what, n in got))
-        if not (self.relay and self.key):
-            parts.append("no relay configured")
+        if self.folder is None:
+            parts.append("none fetched in advance")
         return "Feeds asked. " + "; ".join(parts)
 
     def items(self, scheme: str, host: str) -> list[etree._Element]:

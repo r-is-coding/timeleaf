@@ -400,13 +400,10 @@ def capture(
     folder = edition_folder(library_of(home.dir), e)
     # Only public hosts (an SSRF guard), and no browser User-Agent: a 403 is a no (ADR 0005).
     http = Http(public_client(), min_interval=0.25, ua_fallback=False)
-    # Where *.substack.com refuses this machine (GitHub's runners), its feeds are read through
-    # Timeleaf's relay on Cloudflare, if one is configured (proposal 0006). The key is never printed.
-    feeds = Feeds(
-        http,
-        relay=os.environ.get("TIMELEAF_FEED_RELAY", "").strip() or None,
-        key=os.environ.get("TIMELEAF_FEED_RELAY_KEY", "").strip() or None,
-    )
+    # Where *.substack.com refuses this machine (GitHub's runners), feeds fetched beforehand through
+    # Timeleaf's relay are read from TIMELEAF_FEED_DIR, if it is set (ADR 0007).
+    feed_dir = os.environ.get("TIMELEAF_FEED_DIR", "").strip()
+    feeds = Feeds(http, folder=Path(feed_dir) if feed_dir else None)
     try:
         caps = capture_edition(e, folder, http, max_images=max_images, force=force, feeds=feeds)
     finally:
@@ -423,6 +420,24 @@ def capture(
     typer.echo(f"Captured {ok} of {len(caps)} item(s) of edition {e.number} into {folder}")
     if caps and not ok:
         raise typer.Exit(1)
+
+
+@app.command(name="feed-hosts")
+def feed_hosts(
+    edition_files: Annotated[list[Path], typer.Argument(help="Edition JSON files")],
+) -> None:
+    """Print the <name>.substack.com publications whose posts these editions link, one per line.
+
+    The deploy fetches their feeds through Timeleaf's relay before capture runs (ADR 0007).
+    """
+    from timeleaf.capture.sources import substack_hosts
+
+    urls: list[str] = []
+    for f in edition_files:
+        e = Edition.model_validate_json(f.read_text(encoding="utf-8"))
+        urls += [i.url for s in e.sections for i in s.items if i.url]
+    for host in substack_hosts(urls):
+        typer.echo(host)
 
 
 @app.command()

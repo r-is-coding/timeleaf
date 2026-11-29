@@ -61,6 +61,7 @@ Consequences:
 | Q20 | Private deploy on `pages.dev` back on? | Yes |
 | Q21 | Substack feeds: relay on Cloudflare or the owner's PC? | **Cloudflare** |
 | Q22 | Is asking from Cloudflare, after GitHub's addresses were refused, within value 11? | **Yes** |
+| Q28 | Substack refuses Python's client through the relay but not curl's: fetch the relayed feeds with curl? | **Yes** ("ok", 2026-11-29) |
 
 Consequences:
 

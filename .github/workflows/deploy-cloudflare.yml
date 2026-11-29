@@ -140,14 +140,44 @@ jobs:
           uv run python scripts/cloudflare.py verify-relay --project "$RELAY_PROJECT" --attempts 12 --wait 10
           uv run python scripts/cloudflare.py prune-deployments --project "$RELAY_PROJECT" --keep 3
 
-      # --- 3. The paper. Capture reads other people's HTML, so these steps get no Cloudflare secret.
-      # Capture is given one thing: the relay's key, which lets its holder read public feeds and nothing
-      # else. Editions with no capture yet are captured (on a fresh runner, that is all of them, until the
+      # The feeds of the editions' <name>.substack.com publications, through the relay, with curl:
+      # Substack judges the client that calls the relay, and refuses Python's (ADR 0007). This step
+      # holds the relay key and parses nothing; it saves each feed as a file and prints counts only.
+      # The relay's address comes from its check above, so a relay that failed it is never asked.
+      - name: Fetch Substack feeds through the relay
+        env:
+          RELAY: ${{ steps.relay.outputs.relay }}
+          FEED_RELAY_KEY: ${{ secrets.FEED_RELAY_KEY }}
+          FEEDS: ${{ runner.temp }}/feeds
+        run: |
+          mkdir -p "$FEEDS"
+          if [ -z "$RELAY" ] || [ -z "$FEED_RELAY_KEY" ]; then
+            echo "::notice::No feed relay, so Substack pieces that GitHub cannot fetch will link to the originals."
+            exit 0
+          fi
+          reader=$(jq -r .primary_reader config/site.json)
+          ua=$(uv run python -c "from timeleaf.fetch.http import HONEST_UA; print(HONEST_UA)")
+          got=0
+          missed=0
+          for host in $(uv run timeleaf feed-hosts "readers/$reader/editions/"*.json); do
+            if curl --silent --fail --proto =https --max-redirs 0 --max-time 60 --max-filesize 5242880 \
+                --user-agent "$ua" --header "Accept: application/rss+xml, application/xml;q=0.9, text/xml;q=0.8" \
+                --header "X-Timeleaf-Key: $FEED_RELAY_KEY" --output "$FEEDS/$host.xml" "$RELAY/feed?host=$host"; then
+              got=$((got + 1))
+            else
+              rm -f "$FEEDS/$host.xml"
+              missed=$((missed + 1))
+            fi
+            sleep 1
+          done
+          echo "Feeds fetched through the relay: $got, not fetched: $missed"
+
+      # --- 3. The paper. Capture reads other people's HTML, so these steps get no secret at all.
+      # Editions with no capture yet are captured (on a fresh runner, that is all of them, until the
       # library is committed to a private repository). The log shows item numbers and counts only.
       - name: Capture editions that have no library yet
         env:
-          TIMELEAF_FEED_RELAY: ${{ steps.relay.outputs.relay }}
-          TIMELEAF_FEED_RELAY_KEY: ${{ secrets.FEED_RELAY_KEY }}
+          TIMELEAF_FEED_DIR: ${{ runner.temp }}/feeds
         run: |
           reader=$(jq -r .primary_reader config/site.json)
           for edition in "readers/$reader/editions/"*.json; do
