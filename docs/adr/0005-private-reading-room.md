@@ -32,4 +32,4 @@ The reader asked to read every piece, with its pictures, inside Timeleaf instead
 - **The secondary `more[]` links** of an item are not captured. They still open the original.
 - **The colophon does not yet report uncaptured items.** Value 8 (honest about blind spots) would have the edition say which pieces could not be brought inside; today that is only in the library's `<n>.json` files.
 - **Capture runs before human review.** In the workflow it runs right after the edition is drafted, in parallel with the pull request, so it fetches pieces a person may still remove. Nothing it fetches is published, but once the library is stored privately, capture should move to after approval (on merge, or after the automatic checks for `review: "auto"` papers).
-- **Private hosting**: storing the library, removing the `.gitignore` line (`**/library/`) and deploying the private build belong to the hosting change.
+- **Private hosting**: deploying the private build is decided in [ADR 0006](0006-cloudflare-pages-behind-access.md). Storing the library and removing the `.gitignore` line (`**/library/`) wait for the repository to be private (runbook, *Switch-over*, step D3).

@@ -209,8 +209,9 @@ jobs:
   # and pictures into the reader's git-ignored capture folder, which is NOT uploaded, committed
   # or deployed while the repository and timeleaf.ee are public. It only proves capture runs; the log
   # shows item numbers and counts, never titles. A capture failure never blocks an edition.
-  # TODO(hosting PR): keep the captures in the private store and deploy the private build
-  # behind Cloudflare Access (docs/proposals/0001-feedback-round-1.md, P1 "Pipeline").
+  # The paper behind the login is built and deployed by deploy-cloudflare.yml, which captures again
+  # on its own runner. After the switch-over (docs/runbook.md) the captures are committed to the
+  # then-private repository from here instead.
   capture:
     name: Reading room capture (${{ matrix.reader.id }}, not published)
     needs: [readers, edition]

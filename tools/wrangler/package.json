@@ -1,0 +1,8 @@
+{
+  "name": "timeleaf-wrangler",
+  "description": "Pins wrangler and everything it depends on for deploy-cloudflare.yml. Install with: npm ci --ignore-scripts",
+  "private": true,
+  "dependencies": {
+    "wrangler": "4.162.0"
+  }
+}

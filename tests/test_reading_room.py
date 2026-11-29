@@ -245,12 +245,20 @@ def test_public_build_never_contains_the_reading_room(tmp_path: Path, edition1: 
             assert (public / rel).read_bytes() == (bare / rel).read_bytes(), rel
 
 
-def test_no_workflow_touches_the_private_build_or_the_library() -> None:
-    """Until private hosting exists, nothing in CI may build, upload or deploy the reading room."""
+def test_only_the_cloudflare_deploy_touches_the_private_build_or_the_library() -> None:
+    """One workflow may build and deploy the reading room: deploy-cloudflare.yml, behind a login.
+
+    It must never upload a workflow artifact or commit (tests/test_deploy_cloudflare.py has the rest).
+    """
     workflows = sorted((ROOT / ".github/workflows").glob("*.y*ml"))
-    assert workflows
+    assert "deploy-cloudflare.yml" in [wf.name for wf in workflows]
     for wf in workflows:
         text = wf.read_text(encoding="utf-8")
+        if wf.name == "deploy-cloudflare.yml":
+            assert "timeleaf build --private" in text
+            for word in ("upload-artifact", "upload-pages-artifact", "git commit", "git push"):
+                assert word not in text, f"{wf.name} mentions {word!r}"
+            continue
         for word in ("--private", "_private", "library"):
             assert word not in text, f"{wf.name} mentions {word!r}"
 
