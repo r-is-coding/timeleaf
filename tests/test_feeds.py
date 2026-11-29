@@ -21,7 +21,7 @@ RSS = "application/rss+xml; charset=utf-8"
 WORDS = " ".join(["An invented paragraph about leeks, frost and patience."] * 12)
 FOOTER = '<p class="button-wrapper"><a class="button primary" href="https://ada.substack.com/subscribe">Subscribe</a></p>'
 RELAY = "https://timeleaf-feeds.pages.dev"
-KEY = "a-made-up-relay-key-0123456789abcdef"
+KEY = "placeholder-relay-value-" * 2  # not a secret: an invented value, long enough to be accepted
 
 
 def item(

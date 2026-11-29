@@ -861,7 +861,7 @@ def test_ensure_project_says_whether_anything_was_ever_deployed(fake: FakeCloudf
 
 # --------------------------------------------------------------------------- the feed relay
 
-RELAY_KEY = "an-invented-relay-key-0123456789abcdef"
+RELAY_KEY = "placeholder-relay-value-" * 2  # not a secret: an invented value, long enough to be accepted
 RELAY_ENV = {**ENV, "FEED_RELAY_KEY": RELAY_KEY}
 
 
