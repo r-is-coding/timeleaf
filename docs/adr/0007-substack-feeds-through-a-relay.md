@@ -19,7 +19,7 @@ A publication's feed (`/feed`) carries its newest twenty or so posts. A free pos
 3. **The relay can do one thing.** `GET /feed?host=<name>.substack.com` with the key in `X-Timeleaf-Key`. The host must match a fixed pattern, the path is always `/feed`, no other parameter is accepted, redirects are not followed, the answer must be XML under 5 MB. Without the key every request gets 404. It keeps and logs nothing.
 4. **A no is still a no.** The relay sends Timeleaf's honest User-Agent and passes Substack's 403 or 429 back unchanged; capture then falls back and ends at a link out. Nothing pretends to be a browser. The owner decided (Q22) that asking from Cloudflare after GitHub's address range was refused is within value 11: that refusal is aimed at a hosting provider, not at Timeleaf, and a feed is what a publication offers to be read elsewhere.
 5. **The key is `FEED_RELAY_KEY`**, a GitHub secret. `scripts/cloudflare.py relay-build` writes the uploaded file with the key's SHA-256 in it, so neither the file nor Cloudflare holds the key. The deploy uploads the relay with the existing token (Pages Edit; no new permission) and `verify-relay` checks from outside, on every run, that it refuses a missing key, a wrong key, another site, a look-alike host, an extra parameter and another path. Capture is told the relay's address by that check, so a relay that failed is not used.
-6. **Capture now holds one secret** (this changes ADR 0006, decision 5, "the capture and build steps get none"). The capture step is given the relay's address and key and nothing else. The key lets its holder read public Substack feeds through the relay; it cannot reach the paper, the Access settings or the Cloudflare token. A test holds the workflow to exactly this.
+6. *(Changed 2026-11-29, see the amendment below.)* **The feeds are fetched before capture, with curl, by a step of their own.** That step holds the relay key, asks the relay for the feed of each `<name>.substack.com` publication the editions link (`timeleaf feed-hosts`), saves each as a file, parses nothing and prints counts only. Capture reads those files (`TIMELEAF_FEED_DIR`) after its own direct request was refused with a 403, and holds no secret at all, so ADR 0006, decision 5 holds again.
 7. **Without `FEED_RELAY_KEY` nothing changes:** no relay is deployed, and pieces GitHub cannot fetch link out.
 
 ## Alternatives considered
@@ -38,6 +38,14 @@ A publication's feed (`/feed`) carries its newest twenty or so posts. A free pos
 - **Paid posts** show their free part and the "rest is for paying subscribers" line, as with the API.
 - **Fewer requests to Substack:** one per publication per run, where the API took one per piece.
 - **Not covered:** the weekly candidate fetch. People's profiles, likes and restacks live on the `substack.com` API, which answers neither GitHub nor Cloudflare. That is proposal 0007; until then editions are drafted on the owner's PC.
+
+## Amendment, 2026-11-29: curl, not Python, calls the relay
+
+The first deploy with the relay still brought in no `*.substack.com` piece: the log said `relay: 5 HTTP 403`. On one GitHub runner, asking the relay for the same feed three times each way, `curl` got the whole feed every time and Python's `httpx` (HTTP/1.1 and HTTP/2) got "The feed answered 403" every time. The relay sends Substack the same request in both cases, so Substack's protection judges the client that calls the relay.
+
+The owner was asked whether choosing the client that gets through is within value 11, since it comes closer to working around a bot check than asking from another network did. Answer: yes (DECISIONS round 3, Q28). Timeleaf still says who it is in every request, and still takes a refusal of the relay itself as a no.
+
+Side effect, welcome: capture no longer holds any secret.
 
 ## Verified live
 

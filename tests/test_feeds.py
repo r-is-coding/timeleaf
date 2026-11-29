@@ -1,5 +1,5 @@
-"""Substack pieces out of their publication's feed, and the relay that fetches feeds where GitHub is
-refused (docs/proposals/0006-articles-via-rss.md). No network: invented feeds, a MockTransport."""
+"""Substack pieces out of their publication's feed, and feeds fetched in advance through the relay where
+GitHub is refused (docs/proposals/0006-articles-via-rss.md). No network: invented feeds, a MockTransport."""
 
 from __future__ import annotations
 
@@ -14,14 +14,12 @@ from tests.conftest import FIXTURES, ROOT
 from tests.test_capture import NOW, Route, edition, mock
 from timeleaf.capture.library import capture_edition, fetch_raw
 from timeleaf.capture.sanitise import sanitise
-from timeleaf.capture.sources import RELAY_KEY_HEADER, Feeds, parse_feed, substack_feed
+from timeleaf.capture.sources import Feeds, parse_feed, substack_feed, substack_hosts
 from timeleaf.fetch.http import Http
 
 RSS = "application/rss+xml; charset=utf-8"
 WORDS = " ".join(["An invented paragraph about leeks, frost and patience."] * 12)
 FOOTER = '<p class="button-wrapper"><a class="button primary" href="https://ada.substack.com/subscribe">Subscribe</a></p>'
-RELAY = "https://timeleaf-feeds.pages.dev"
-KEY = "placeholder-relay-value-" * 2  # not a secret: an invented value, long enough to be accepted
 
 
 def item(
@@ -207,21 +205,15 @@ def test_urls_that_are_not_substack_posts_ask_for_no_feed() -> None:
     assert seen == []
 
 
-# --------------------------------------------------------------------------- the relay
+# --------------------------------------------------------------------------- feeds fetched in advance
 
 
-def refusing(
-    seen: list[tuple[str, str | None]], *, direct: int = 403, relay: Route | None = None, **kw: Any
-) -> Http:
-    """GitHub's view: the publication refuses us; the relay (if it is asked) answers ``relay``."""
+def refusing(seen: list[str], *, direct: int = 403, **kw: Any) -> Http:
+    """GitHub's view: every publication refuses us."""
 
     def handler(request: httpx.Request) -> httpx.Response:
-        seen.append((request.url.host + request.url.raw_path.decode(), request.headers.get(RELAY_KEY_HEADER)))
+        seen.append(request.url.host + request.url.raw_path.decode())
         assert request.headers["user-agent"].startswith("timeleaf/"), "never as a browser"
-        if request.url.host == "timeleaf-feeds.pages.dev" and relay is not None:
-            return httpx.Response(
-                relay[0], headers={"content-type": relay[1]}, content=str(relay[2]).encode()
-            )
         if request.url.path == "/feed":
             return httpx.Response(direct, text="refused")
         return httpx.Response(403, text="refused")
@@ -230,68 +222,72 @@ def refusing(
     return Http(client, min_interval=0, sleep=lambda _s: None, ua_fallback=False, **kw)
 
 
-def test_a_refused_substack_feed_is_asked_through_the_relay_with_the_key() -> None:
-    seen: list[tuple[str, str | None]] = []
-    http = refusing(seen, relay=(200, RSS, feed(item("on-leeks", FREE))))
-    feeds = Feeds(http, relay=RELAY + "/", key=KEY)
+def test_a_refused_substack_feed_is_read_from_the_file_fetched_in_advance(tmp_path: Path) -> None:
+    (tmp_path / "ada.substack.com.xml").write_text(feed(item("on-leeks", FREE)), encoding="utf-8")
+    seen: list[str] = []
+    feeds = Feeds(refusing(seen), folder=tmp_path)
     raw = substack_feed(feeds, "https://ada.substack.com/p/on-leeks")
     assert raw is not None and raw.via == "substack-rss" and raw.title == "On Leeks"
-    assert seen == [
-        ("ada.substack.com/feed", None),  # the key never goes to Substack
-        ("timeleaf-feeds.pages.dev/feed?host=ada.substack.com", KEY),
-    ]
-    assert substack_feed(feeds, "https://ada.substack.com/p/on-leeks") is not None and len(seen) == 2
-    assert feeds.summary() == "Feeds asked. direct: 1 HTTP 403; relay: 1 ok"
-    assert KEY not in " ".join(http.health.failed)
+    assert substack_feed(feeds, "https://ADA.substack.com/p/on-leeks") is not None
+    assert seen == ["ada.substack.com/feed"], "asked once, directly; then the file"
+    assert feeds.summary() == "Feeds asked. direct: 1 HTTP 403; fetched in advance: 1 ok"
 
 
-def test_the_relay_is_only_for_substack_com_only_after_a_403_and_only_if_configured() -> None:
-    answer = (200, RSS, feed(item("on-leeks", FREE)))
-    for url, feeds_kw, direct in (
-        ("https://www.garden.example/p/on-leeks", {"relay": RELAY, "key": KEY}, 403),  # not *.substack.com
-        ("https://ada.substack.com.evil.example/p/on-leeks", {"relay": RELAY, "key": KEY}, 403),
-        ("https://ada.substack.com/p/on-leeks", {"relay": RELAY, "key": KEY}, 429),  # busy is not refused
-        ("https://ada.substack.com/p/on-leeks", {"relay": RELAY, "key": KEY}, 404),
-        ("https://ada.substack.com/p/on-leeks", {}, 403),  # no relay configured
-        ("https://ada.substack.com/p/on-leeks", {"relay": RELAY}, 403),  # no key
-        ("https://ada.substack.com/p/on-leeks", {"key": KEY}, 403),  # no address
+def test_a_file_is_only_for_substack_com_only_after_a_403_and_only_with_a_folder(tmp_path: Path) -> None:
+    for name in ("www.garden.example", "ada.substack.com.evil.example", "ada.substack.com"):
+        (tmp_path / f"{name}.xml").write_text(feed(item("on-leeks", FREE)), encoding="utf-8")
+    for url, folder, direct in (
+        ("https://www.garden.example/p/on-leeks", tmp_path, 403),  # not *.substack.com
+        ("https://ada.substack.com.evil.example/p/on-leeks", tmp_path, 403),
+        ("https://ada.substack.com/p/on-leeks", tmp_path, 429),  # busy is not refused
+        ("https://ada.substack.com/p/on-leeks", tmp_path, 404),
+        ("https://ada.substack.com/p/on-leeks", None, 403),  # no folder given
     ):
-        seen: list[tuple[str, str | None]] = []
-        http = refusing(seen, direct=direct, relay=answer, retries=1)
-        assert substack_feed(Feeds(http, **feeds_kw), url) is None, url
-        assert not any("pages.dev" in s for s, _ in seen), (url, feeds_kw, direct)
-        assert all(k is None for _, k in seen)
+        seen: list[str] = []
+        assert substack_feed(Feeds(refusing(seen, direct=direct, retries=1), folder=folder), url) is None, url
 
 
-@pytest.mark.parametrize("status", [403, 429, 404, 502])
-def test_a_no_from_the_relay_is_a_no(status: int, tmp_path: Path) -> None:
-    """The relay passes Substack's refusal on. Capture then falls back as before, and ends at a link."""
-    seen: list[tuple[str, str | None]] = []
-    http = refusing(seen, relay=(status, "text/plain", "The feed answered"), retries=1)
+@pytest.mark.parametrize("problem", ["missing", "too large", "not a feed"])
+def test_without_a_usable_file_capture_falls_back_and_ends_at_a_link(problem: str, tmp_path: Path) -> None:
+    folder = tmp_path / "feeds"
+    folder.mkdir()
+    if problem == "too large":
+        (folder / "ada.substack.com.xml").write_bytes(b" " * (5 * 1024 * 1024 + 1))
+    if problem == "not a feed":
+        (folder / "ada.substack.com.xml").write_text("<html>blocked</html>", encoding="utf-8")
+    seen: list[str] = []
+    http = refusing(seen, retries=1)
+    feeds = Feeds(http, folder=folder)
     c = capture_edition(
-        edition("https://ada.substack.com/p/on-leeks"),
-        tmp_path / "lib",
-        http,
-        now=NOW,
-        feeds=Feeds(http, relay=RELAY, key=KEY),
+        edition("https://ada.substack.com/p/on-leeks"), tmp_path / "lib", http, now=NOW, feeds=feeds
     )[0]
     assert (c.status, c.reason) == ("failed", "the page did not load")
-    asked = [s for s, _ in seen]
-    feeds = Feeds(http, relay=RELAY, key=KEY)
-    assert substack_feed(feeds, "https://ada.substack.com/p/on-leeks") is None
-    assert feeds.summary() == f"Feeds asked. direct: 1 HTTP 403; relay: 1 HTTP {status}"
-    assert "ada" not in feeds.summary() and "pages.dev" not in feeds.summary()
-    assert asked.count("timeleaf-feeds.pages.dev/feed?host=ada.substack.com") == 1
-    assert asked[-2:] == ["ada.substack.com/api/v1/posts/on-leeks", "ada.substack.com/p/on-leeks"]
+    assert seen[-2:] == ["ada.substack.com/api/v1/posts/on-leeks", "ada.substack.com/p/on-leeks"]
+    said = feeds.summary()
+    assert said.startswith("Feeds asked. direct: 1 HTTP 403; fetched in advance: 1 ")
+    assert ("missing" in said) == (problem != "not a feed") and "ada" not in said
 
 
-def test_the_summary_says_when_there_is_no_relay_and_what_was_not_a_feed() -> None:
+def test_the_summary_says_when_nothing_was_fetched_in_advance_and_what_was_not_a_feed() -> None:
     http = mock({"a.example/feed": (200, "text/html", "<html>"), "b.example/feed": (200, RSS, feed())})
     feeds = Feeds(http)
     assert feeds.summary() == ""
     for host in ("a.example", "b.example", "c.example"):
         feeds.items("https", host)
-    assert feeds.summary() == "Feeds asked. direct: 1 HTTP 404, 1 not a feed, 1 ok; no relay configured"
+    assert feeds.summary() == "Feeds asked. direct: 1 HTTP 404, 1 not a feed, 1 ok; none fetched in advance"
+
+
+def test_substack_hosts_are_the_publications_to_fetch_in_advance() -> None:
+    urls = [
+        "https://thezvi.substack.com/p/a",
+        "https://TheZvi.substack.com/p/b/",
+        "https://www.astralcodexten.com/p/c",  # its own domain: GitHub can reach it
+        "https://ada.substack.com/about",  # not a post
+        "https://ada.substack.com.evil.example/p/x",
+        "https://substack.com/p/x",
+        "https://psychotechnology.substack.com/p/d",
+    ]
+    assert substack_hosts(urls) == ["psychotechnology.substack.com", "thezvi.substack.com"]
 
 
 def test_fetch_raw_works_without_being_given_feeds() -> None:
@@ -319,7 +315,7 @@ def test_http_remembers_why_the_last_request_failed_and_sends_extra_headers() ->
     assert http.json("https://a.example/json") == {"ok": True} and http.last_error is None
 
 
-def test_capture_command_reads_the_relay_from_the_environment(
+def test_capture_command_reads_the_folder_from_the_environment(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from timeleaf.capture import library
@@ -331,8 +327,10 @@ def test_capture_command_reads_the_relay_from_the_environment(
         (readers / "juniper" / f).write_text(
             (FIXTURES / "readers/juniper" / f).read_text(encoding="utf-8"), encoding="utf-8"
         )
-    (readers / "juniper/editions/2026-11-27.json").write_text(
-        edition("https://ada.substack.com/p/on-leeks").model_dump_json(), encoding="utf-8"
+    path = readers / "juniper/editions/2026-11-27.json"
+    path.write_text(
+        edition("https://ada.substack.com/p/on-leeks", "https://b.example/x").model_dump_json(),
+        encoding="utf-8",
     )
     got: list[Feeds] = []
 
@@ -342,11 +340,10 @@ def test_capture_command_reads_the_relay_from_the_environment(
 
     monkeypatch.setattr(library, "capture_edition", fake)
     args = ["capture", "--readers", str(readers), "--site", str(ROOT / "config/site.json")]
-    monkeypatch.setenv("TIMELEAF_FEED_RELAY", f" {RELAY} ")
-    monkeypatch.setenv("TIMELEAF_FEED_RELAY_KEY", KEY)
-    r = CliRunner().invoke(app, args)
-    assert r.exit_code == 0 and KEY not in r.output and RELAY not in r.output
-    monkeypatch.setenv("TIMELEAF_FEED_RELAY", "")
-    monkeypatch.delenv("TIMELEAF_FEED_RELAY_KEY")
+    monkeypatch.setenv("TIMELEAF_FEED_DIR", f" {tmp_path} ")
     assert CliRunner().invoke(app, args).exit_code == 0
-    assert [(f.relay, f.key) for f in got] == [(RELAY, KEY), (None, None)]
+    monkeypatch.setenv("TIMELEAF_FEED_DIR", "")
+    assert CliRunner().invoke(app, args).exit_code == 0
+    assert [f.folder for f in got] == [tmp_path, None]
+    r = CliRunner().invoke(app, ["feed-hosts", str(path)])
+    assert r.exit_code == 0 and r.output == "ada.substack.com\n"

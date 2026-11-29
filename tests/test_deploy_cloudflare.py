@@ -188,21 +188,21 @@ def test_the_uploader_is_installed_from_a_lockfile_without_scripts_or_secrets() 
 
 
 def test_secrets_reach_only_the_steps_that_talk_to_cloudflare() -> None:
-    """Capture parses other people's HTML, so it and the build run without any Cloudflare secret
-    (ADR 0005, 8). Capture holds one thing, the feed relay's key (ADR 0006, proposal 0006)."""
+    """Capture parses other people's HTML, so it and the build run without any secret (ADR 0005, 8;
+    ADR 0007). The relay key goes only to the step that fetches feeds with curl and parses nothing."""
     with_secrets = [s for s in steps() if "secrets." in s]
-    # project, access, check before, relay, capture (the relay key only), deploy, check after, prune
+    # project, access, check before, relay, feeds (the relay key only), deploy, check after, prune
     assert len(with_secrets) == 8
-    capture = step("timeleaf capture")
+    feeds = step("Fetch Substack feeds through the relay")
     for s in with_secrets:
-        if s == capture:
+        if s == feeds:
             continue
         assert re.search(
             r"cloudflare\.py (ensure-|verify-deployment|prune-deployments)|wrangler pages deploy", s
         )
-    assert re.findall(r"secrets\.(\w+)", capture) == ["FEED_RELAY_KEY"]
-    assert "CLOUDFLARE_" not in capture and "READER_EMAILS" not in capture
+    assert re.findall(r"secrets\.(\w+)", feeds) == ["FEED_RELAY_KEY"]
     for needle in (
+        "timeleaf capture",
         "timeleaf build --private",
         "uv sync",
         "cloudflare.py verify ",
@@ -248,11 +248,18 @@ def test_the_feed_relay_is_locked_and_checked_before_capture_uses_it() -> None:
     assert "_private" not in relay and "tools/feed-relay" not in body, "only the built copy is uploaded"
     # Its project's outputs do not replace the paper's (host, domains, deployed).
     assert "GITHUB_OUTPUT=/dev/null uv run python scripts/cloudflare.py ensure-project" in relay
-    # Capture is told where the relay is by the check itself: a relay that failed is never used.
-    capture = step("timeleaf capture")
-    assert "TIMELEAF_FEED_RELAY: ${{ steps.relay.outputs.relay }}" in capture
-    assert "TIMELEAF_FEED_RELAY_KEY: ${{ secrets.FEED_RELAY_KEY }}" in capture
-    assert body.index(relay) < body.index(capture)
+    # The feeds are fetched from the address the check gave: a relay that failed is never asked.
+    feeds, capture = step("Fetch Substack feeds through the relay"), step("timeleaf capture")
+    assert "RELAY: ${{ steps.relay.outputs.relay }}" in feeds
+    assert 'if [ -z "$RELAY" ] || [ -z "$FEED_RELAY_KEY" ]; then' in feeds
+    # with curl, honest, https only, no redirects, a size cap; the files are only read by capture
+    for flag in ("curl --silent --fail", "--proto =https", "--max-redirs 0", "--max-filesize 5242880"):
+        assert flag in feeds, flag
+    assert '--user-agent "$ua"' in feeds and "HONEST_UA" in feeds and "Mozilla" not in body
+    assert "uv run timeleaf feed-hosts" in feeds
+    assert "timeleaf capture" not in feeds and "python -c" in feeds  # it reads only the User-Agent
+    assert "TIMELEAF_FEED_DIR: ${{ runner.temp }}/feeds" in capture and "secrets." not in capture
+    assert body.index(relay) < body.index(feeds) < body.index(capture)
     assert body.index(step("before uploading")) < body.index(relay), "the paper's lock is settled first"
 
 
