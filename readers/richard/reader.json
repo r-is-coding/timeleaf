@@ -5,6 +5,12 @@
   "email": null,
   "timezone": "Europe/Tallinn",
   "publish_day": "friday",
+  "place": {
+    "name": "Tartu",
+    "latitude": 58.378,
+    "longitude": 26.729,
+    "timezone": "Europe/Tallinn"
+  },
   "sections": [
     {
       "id": "front-page",

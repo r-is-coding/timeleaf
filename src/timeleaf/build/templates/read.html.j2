@@ -1,14 +1,20 @@
 {% extends "base.html.j2" %}
 {# The reading room: one captured piece in the paper's own typography (private build only).
-   docs/DESIGN.md, "Long-form article"; docs/adr/0005-private-reading-room.md. #}
+   docs/DESIGN.md, "Article page"; docs/adr/0005-private-reading-room.md. #}
 {% block title %}{{ title }} · {{ site.publication }}{% endblock %}
 {% block description %}{{ x.item.why or x.item.body }}{% endblock %}
 {% block og_type %}article{% endblock %}
+{% macro turn(y, rel, word) %}
+  <a class="{{ rel }}" href="{{ read_path(e, y.n) }}" rel="{{ rel }}"><span class="k">{{ word }}{% if y.mins %} · {{ y.mins }} min{% endif %}</span> <span class="t">{{ y.item.title }}</span></a>
+{% endmacro %}
 {% block main %}
 {% set i = x.item %}
+<nav class="strip" aria-label="Where you are in this edition">
+  <a href="{{ edition_path(e) }}#index" aria-label="Back to the index. Piece {{ x.n }} of {{ c.count }}.">{{ strip }}</a>
+  <p class="where">{{ s.title }} · {{ x.n }} of {{ c.count }}{% if x.mins %} · {{ x.mins }} min{% endif %}</p>
+</nav>
 <article class="reading">
-<header class="page-head read-head">
-  <p class="folio">{{ s.title }} · {{ x.n }} of {{ c.count }}</p>
+<header class="read-head">
   {% if i.kicker %}
   <p class="kicker">{{ i.kicker }}</p>
   {% endif %}
@@ -23,7 +29,6 @@
   <p class="why"><b>Why it is here</b> {{ i.why }}</p>
   {% endif %}
 </header>
-<div class="page-body">
 <div class="prose">
 {% if cap %}
 {% if cover %}
@@ -41,11 +46,16 @@
   {% endif %}
   <p class="read-original">Original on <a href="{{ i.url }}">{{ host }}</a></p>
 </footer>
-</div>
 </article>
-<nav class="pager" aria-label="Items">
-  {% if prev %}<a href="{{ read_path(e, prev.n) }}" rel="prev">Previous · {{ prev.n }} of {{ c.count }}</a>{% endif %}
-  <a href="{{ edition_path(e) }}#index">Index</a>
-  {% if next %}<a href="{{ read_path(e, next.n) }}" rel="next">Next · {{ next.n }} of {{ c.count }}</a>{% endif %}
+{% if prev or next %}
+<nav class="turn" aria-label="Previous and next piece">
+{% if prev %}{{ turn(prev, "prev", "Previous") }}{% endif %}
+{% if next %}{{ turn(next, "next", "Next") }}{% endif %}
 </nav>
+{% endif %}
+{% if left %}
+<p class="left">{{ left }} piece{{ "s" if left != 1 else "" }} left{% if left_mins %} · about {{ left_mins | duration }}{% endif %}</p>
+{% else %}
+<p class="left">That is all for this week.</p>
+{% endif %}
 {% endblock %}

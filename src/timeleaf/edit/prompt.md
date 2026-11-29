@@ -82,6 +82,7 @@ Some seeds are roundups: newsletters that summarise the week and link to many st
 - The first section leads the paper: what this reader most needs to know this week. Prefer things several sources covered (`co_cited`, roundup headings, karma).
 - Prefer what people the reader trusts pointed at over what is merely popular.
 - One item per story.
+- Between comparable candidates, prefer the piece that can be read in full: `paywalled` false over `paywalled` true. The reader reads every piece inside the paper, and a paid post has only its free part there. This is a tie-breaker, not a filter: a paid piece that is clearly the better one stays, marked "(paywalled)" in its `source`, and every new post by a friend appears whatever its paywall.
 - Do not repeat last week's items unless something materially new happened; then say what is new.
 - Skip pile-ons, personal drama and outrage unless it changes what this reader needs to know.
 

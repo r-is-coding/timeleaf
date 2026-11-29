@@ -17,6 +17,7 @@ import httpx
 import pytest
 
 from timeleaf import readers as rd
+from timeleaf.fetch import weather
 from timeleaf.fetch.http import Http
 from timeleaf.models import Candidates, Edition, Sources
 from timeleaf.readers import ReaderHome
@@ -27,6 +28,19 @@ READERS = ROOT / "readers"
 FIXTURE_READERS = FIXTURES / "readers"
 EDITION1 = READERS / "richard/editions/2026-11-27.json"
 NOW = dt.datetime(2026, 11, 27, 6, 0, tzinfo=dt.UTC)
+
+
+REAL_WEATHER_CLIENT = weather._client
+
+
+@pytest.fixture(autouse=True)
+def no_weather_network(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Open-Meteo is never called from a test: every request fails, as on a machine with no network."""
+
+    def refuse(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("tests have no network", request=request)
+
+    monkeypatch.setattr(weather, "_client", lambda: httpx.Client(transport=httpx.MockTransport(refuse)))
 
 
 def load(name: str) -> Any:

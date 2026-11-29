@@ -5,6 +5,7 @@
   "email": "juniper@example.org",
   "timezone": "Europe/Lisbon",
   "publish_day": "sunday",
+  "place": {"name": "Sintra", "latitude": 38.8, "longitude": -9.38, "timezone": "Europe/Lisbon"},
   "sections": [
     {"id": "headlines", "title": "Headlines", "note": "What happened in the gardens.", "kind": "news"},
     {"id": "long-reads", "title": "Long reads", "note": "For the armchair.", "kind": "essay"},

@@ -33,7 +33,14 @@
 <p>A feedback form is coming. Feedback here is given in words, not buttons.</p>
 {% endif %}
 <h2>Privacy</h2>
-<p>This site sets no cookies, runs no scripts and loads nothing from other servers. Its fonts are served from this site.</p>
+<p>This site sets no cookies and loads nothing from other servers. Its fonts are served from this site.</p>
+{% if place %}
+<p>It runs one small script, served from this site: it works out whether the sun is up over {{ place.name }} and shows the day or the night edition to match. It stores nothing and sends nothing. With scripts switched off, the page follows your device's light or dark setting.</p>
+{% else %}
+<p>It runs no scripts.</p>
+{% endif %}
+<h2>The skyline and the sky</h2>
+<p>Each piece in an edition is drawn as a spire, and its height is the piece's real length. Behind the spires is the weather of that week{% if place %} over {{ place.name }}{% endif %}, fetched once when the edition was made. <a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a></p>
 </div>
 </div>
 {% endblock %}

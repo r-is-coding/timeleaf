@@ -17,6 +17,7 @@ from PIL import Image
 from typer.testing import CliRunner
 
 from tests.conftest import READERS, ROOT
+from timeleaf import readers as rd
 from timeleaf.build.render import SiteConfig, build
 from timeleaf.capture.images import to_webp
 from timeleaf.cli import app
@@ -85,7 +86,7 @@ def make_library(library: Path, e: Edition) -> Path:
         ),
         Capture(n=3, url=items[2].url or "", status="failed", reason="the page did not load", captured=NOW),
         Capture(n=4, url="https://elsewhere.example/p/x", status="ok", captured=NOW, html="<p>x</p>"),
-        Capture(n=5, url=items[4].url or "", status="ok", captured=NOW, html="<p>Five.</p>", words=2),
+        Capture(n=5, url=items[4].url or "", status="ok", captured=NOW, html="<p>Five.</p>", words=4600),
     ]
     for c in caps:
         (folder / f"{c.n}.json").write_text(c.model_dump_json(), encoding="utf-8")
@@ -106,7 +107,8 @@ def edition1() -> Edition:
 def private(tmp_path: Path, site: SiteConfig, edition1: Edition) -> Path:
     make_library(tmp_path / "library", edition1)
     out = tmp_path / "_private"
-    build(EDITIONS, out, site, paper_name="The Loop", library=tmp_path / "library")
+    place = rd.load(READERS, "richard").reader.place
+    build(EDITIONS, out, site, paper_name="The Loop", library=tmp_path / "library", place=place)
     return out
 
 
@@ -118,9 +120,13 @@ def test_reading_room_page(private: Path, edition1: Edition) -> None:
     html = page(private, 1)
     item = edition1.items[0]
     assert html.count("<h1") == 1 and '<h1 class="read-title">On Small Gardens</h1>' in html
-    assert '<p class="folio">Front page · 1 of 17</p>' in html
+    # the strip: where you are, measured from the captured text (1,200 words), and the way back
+    assert '<p class="where">Front page · 1 of 17 · 6 min</p>' in html
+    assert '<a href="/editions/2026-11-27/#index" aria-label="Back to the index. Piece 1 of 17.">' in html
+    assert html.index('class="strip"') < html.index("<article") < html.index('class="prose"')
+    assert html.count('<path class="here"') == 1 and html.count('<path class="todo"') == 16
     assert f'<p class="kicker">{item.kicker}</p>' in html
-    assert '<p class="meta">Ada Example · Field Notes · 24 November 2026 · 8 min read</p>' in html
+    assert '<p class="meta">Ada Example · Field Notes · 24 November 2026</p>' in html
     assert "<b>Why it is here</b>" in html and SECRET in html
     assert '<figure class="cover"><img src="1-cover.webp"' in html
     assert '<img src="1-1.webp" width="60" height="30" alt="Leeks">' in html
@@ -129,6 +135,9 @@ def test_reading_room_page(private: Path, edition1: Edition) -> None:
     assert f'Original on <a href="{item.url}">lesswrong.com</a>' in html
     assert "paying subscribers" not in html
     assert 'href="/read/2026-11-27/2/" rel="next"' in html and 'rel="prev"' not in html
+    assert f'<span class="k">Next · {edition1.items[1].mins} min</span>' in html
+    assert f'<span class="t">{edition1.items[1].title}</span>' in html
+    assert re.search(r'<p class="left">16 pieces left · about \d+ h( \d+ min)?</p>', html)
     assert 'href="/editions/2026-11-27/#index"' in html
     assert '<link rel="stylesheet" href="/static/read.css?v=' in html
     assert '<meta name="robots" content="noindex, nofollow">' in html
@@ -139,9 +148,13 @@ def test_reading_room_page(private: Path, edition1: Edition) -> None:
 
 def test_paywalled_failed_and_uncaptured_pages(private: Path, edition1: Edition) -> None:
     paid = page(private, 2)
-    assert f'<p class="meta">Ada&#39;s Allotment · {edition1.items[1].mins} min read</p>' in paid
+    # a paid piece's capture is only its free part: its length is the one the source gave
+    assert '<p class="meta">Ada&#39;s Allotment</p>' in paid
+    assert f'<p class="where">Front page · 2 of 17 · {edition1.items[1].mins} min</p>' in paid
+    assert '<span class="k">Previous · 6 min</span>' in paid
     five = edition1.items[4]  # no author or publication captured: the paper's own source line
-    assert f'<p class="meta">{five.source} · {five.mins} min read</p>' in page(private, 5)
+    assert f'<p class="meta">{five.source}</p>' in page(private, 5)
+    assert '<p class="where">Front page · 5 of 17 · 20 min</p>' in page(private, 5)  # 4,600 words
     assert "The rest is for paying subscribers of Ada&#39;s Allotment." in paid
     assert 'rel="prev"' in paid and 'rel="next"' in paid
     failed = page(private, 3)
@@ -151,7 +164,11 @@ def test_paywalled_failed_and_uncaptured_pages(private: Path, edition1: Edition)
     other = page(private, 4)  # captured for a different URL: treated as not captured
     assert "(not captured)" in other and "<p>x</p>" not in other
     assert "(not captured)" in page(private, 17)
-    assert 'rel="next"' not in page(private, 17)
+    last = page(private, 17)
+    assert 'rel="next"' not in last and 'rel="prev"' in last
+    assert '<p class="left">That is all for this week.</p>' in last and "pieces left" not in last
+    assert last.count('<path class="done"') == 16 and '<path class="todo"' not in last
+    assert '<p class="left">1 piece left · about ' in page(private, 16)
 
 
 def test_edition_links_into_the_reading_room(private: Path, edition1: Edition) -> None:
@@ -159,7 +176,11 @@ def test_edition_links_into_the_reading_room(private: Path, edition1: Edition) -
     # captured: title and index line open the reading room, and the original is a secondary link
     assert '<a href="/read/2026-11-27/1/" class="in">' in html
     assert '<a href="/read/2026-11-27/2/" class="in">' in html
-    assert re.search(r'<li><a href="/read/2026-11-27/1/"><span class="n">1</span>', html)
+    assert '<li><a href="/read/2026-11-27/1/"><svg class="spire"' in html
+    # the spire on the cover leads to the same place, under its accessible name
+    assert '<a href="/read/2026-11-27/1/" aria-label="' in html and '<a href="#item-3" aria-label="' in html
+    # lengths are measured from the captures: item 1 is 1,200 words, so 6 minutes, here and in the index
+    assert '<p class="kicker">Start here · Movement · 6 min</p>' in html
     assert f'<a href="{edition1.items[0].url}">original</a>' in html
     # not captured: unchanged
     assert f'<a href="{edition1.items[2].url}">' in html and 'href="#item-3"' in html
@@ -172,7 +193,8 @@ def test_edition_links_into_the_reading_room(private: Path, edition1: Edition) -
 def test_internal_links_and_assets_resolve_in_the_private_build(private: Path) -> None:
     for f in private.rglob("*.html"):
         html = f.read_text(encoding="utf-8")
-        assert "style=" not in html and "<script" not in html
+        assert "style=" not in html and "<style" not in html
+        assert html.count("<script") == html.count('<script src="/static/sun.js?v=') == 1
         for ref in re.findall(r'(?:href|src)="([^"]+)"', html):
             if ref.startswith(("http://", "https://", "#")):
                 continue
