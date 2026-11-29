@@ -73,11 +73,15 @@ The private deploy can be re-enabled now, in parallel with this change: it alrea
 
 ## Acceptance
 
-- A deploy from GitHub captures **every** free Substack piece of the current edition, with its pictures, or names in the log (by number) the ones it could not.
+- A deploy from GitHub captures the free Substack pieces of the current edition, with their pictures, and names in the log (by number) the ones it could not. Missing a piece is allowed (owner, 2026-11-29); it then links out, as today.
 - No other route is asked when the feed has the post (visible in the library's `via`).
 - A paid post shows only its free part and the "rest is for paying subscribers" line.
 - The weekly run produces an edition when Substack's API refuses, with publications from their feeds and the gap in recommendations stated in the colophon.
 - Then proposal 0005's acceptance: every address shows the login to strangers; the owner reads a full article on a phone at timeleaf.ee; the repository is private.
+
+## Owner's answers so far
+
+- **Fallback (2026-11-29):** "if u cant get something on the website its ok to use link as fallback." So a piece that cannot be brought inside, by any route, keeps its summary and a link to the original, and this is not a failure. It also makes option B (the home-PC runner) less needed: it would only be worth setting up if many pieces fall back every week.
 
 ## Questions for the owner
 
