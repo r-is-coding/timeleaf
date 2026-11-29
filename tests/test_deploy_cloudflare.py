@@ -112,14 +112,20 @@ def test_the_lock_comes_before_the_paper() -> None:
         body.index("timeleaf build --private"),
         body.index('wrangler pages deploy "$GITHUB_WORKSPACE/_private"'),
         body.index(after),
-        body.index("cloudflare.py prune-deployments"),
+        body.index('cloudflare.py prune-deployments --project "$PROJECT"'),
     ]
     assert order == sorted(order), "Access must be in place and checked before anything is built or uploaded"
-    # The paper is uploaded once; the only other upload is the empty first-run page, before the check.
-    assert body.count("wrangler pages deploy") == 2
+    # The paper is uploaded once. The other uploads are the empty first-run page, before the check,
+    # and the feed relay, which goes to its own project.
+    assert body.count("wrangler pages deploy") == 3
+    assert body.count('--project-name="$PROJECT"') == 2 and body.count('--project-name="$RELAY_PROJECT"') == 1
     assert body.count('wrangler pages deploy "$GITHUB_WORKSPACE/_private"') == 1
     assert 'wrangler pages deploy "$RUNNER_TEMP/empty"' in before
-    for once in ("cloudflare.py ensure-project", "cloudflare.py ensure-access", "timeleaf build --private"):
+    for once in (
+        'cloudflare.py ensure-project --name "$PROJECT"',
+        "cloudflare.py ensure-access",
+        "timeleaf build --private",
+    ):
         assert body.count(once) == 1, once
     # A failed check fails the job: no step may be allowed to fail quietly.
     assert "continue-on-error" not in body
@@ -182,15 +188,21 @@ def test_the_uploader_is_installed_from_a_lockfile_without_scripts_or_secrets() 
 
 
 def test_secrets_reach_only_the_steps_that_talk_to_cloudflare() -> None:
-    """Capture parses other people's HTML, so it and the build run without any secret (ADR 0005, 8)."""
+    """Capture parses other people's HTML, so it and the build run without any Cloudflare secret
+    (ADR 0005, 8). Capture holds one thing, the feed relay's key (ADR 0006, proposal 0006)."""
     with_secrets = [s for s in steps() if "secrets." in s]
-    assert len(with_secrets) == 6  # project, access, check before, deploy, check after, prune
+    # project, access, check before, relay, capture (the relay key only), deploy, check after, prune
+    assert len(with_secrets) == 8
+    capture = step("timeleaf capture")
     for s in with_secrets:
+        if s == capture:
+            continue
         assert re.search(
             r"cloudflare\.py (ensure-|verify-deployment|prune-deployments)|wrangler pages deploy", s
         )
+    assert re.findall(r"secrets\.(\w+)", capture) == ["FEED_RELAY_KEY"]
+    assert "CLOUDFLARE_" not in capture and "READER_EMAILS" not in capture
     for needle in (
-        "timeleaf capture",
         "timeleaf build --private",
         "uv sync",
         "cloudflare.py verify ",
@@ -204,7 +216,44 @@ def test_secrets_reach_only_the_steps_that_talk_to_cloudflare() -> None:
     assert "secrets.READER_EMAILS" in step("cloudflare.py ensure-access")
     # Never echoed: no script prints a secret-bearing variable.
     for script in run_scripts():
-        assert not re.search(r"echo[^\n]*\$\{?(CLOUDFLARE_|READER_EMAILS|TOKEN|ACCOUNT|EMAILS)", script)
+        assert not re.search(
+            r"echo[^\n]*\$\{?(CLOUDFLARE_|READER_EMAILS|TOKEN|ACCOUNT|EMAILS|FEED_RELAY|TIMELEAF_FEED)",
+            script,
+        )
+
+
+def test_the_feed_relay_is_locked_and_checked_before_capture_uses_it() -> None:
+    """Proposal 0006: its own project, deployed from a file that holds the key's hash, checked from
+    outside, and only then handed to capture. Without the secret the step does nothing."""
+    body = code()
+    relay = step("cloudflare.py verify-relay")
+    assert "id: relay" in relay
+    assert re.findall(r"secrets\.(\w+)", relay) == [
+        "CLOUDFLARE_ACCOUNT_ID",
+        "CLOUDFLARE_API_TOKEN",
+        "FEED_RELAY_KEY",
+    ]
+    assert 'if [ -z "$FEED_RELAY_KEY" ]; then' in relay and "exit 0" in relay
+    order = [
+        relay.index('cloudflare.py ensure-project --name "$RELAY_PROJECT"'),
+        relay.index('cloudflare.py relay-build --out "$RUNNER_TEMP/relay"'),
+        relay.index('wrangler pages deploy "$RUNNER_TEMP/relay" --project-name="$RELAY_PROJECT"'),
+        relay.index('cloudflare.py verify-relay --project "$RELAY_PROJECT"'),
+        relay.index('cloudflare.py prune-deployments --project "$RELAY_PROJECT"'),
+    ]
+    assert order == sorted(order)
+    assert "--no-bundle" in relay and "npx --no-install wrangler" in relay
+    # The relay is a different project from the paper, and the paper's build never goes to it.
+    assert "RELAY_PROJECT: timeleaf-feeds" in body and "PROJECT: timeleaf\n" in body
+    assert "_private" not in relay and "tools/feed-relay" not in body, "only the built copy is uploaded"
+    # Its project's outputs do not replace the paper's (host, domains, deployed).
+    assert "GITHUB_OUTPUT=/dev/null uv run python scripts/cloudflare.py ensure-project" in relay
+    # Capture is told where the relay is by the check itself: a relay that failed is never used.
+    capture = step("timeleaf capture")
+    assert "TIMELEAF_FEED_RELAY: ${{ steps.relay.outputs.relay }}" in capture
+    assert "TIMELEAF_FEED_RELAY_KEY: ${{ secrets.FEED_RELAY_KEY }}" in capture
+    assert body.index(relay) < body.index(capture)
+    assert body.index(step("before uploading")) < body.index(relay), "the paper's lock is settled first"
 
 
 def test_it_does_nothing_until_the_secrets_exist() -> None:

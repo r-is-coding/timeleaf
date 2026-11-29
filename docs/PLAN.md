@@ -209,7 +209,7 @@ Full texts and pictures of an edition's pieces, captured into `readers/<id>/libr
 #### Deploy
 `deploy.yml` on push to `main`: `uv sync` → `timeleaf build` → `actions/upload-pages-artifact` → `actions/deploy-pages`. Custom domain is configured in repo **Settings → Pages** (with Actions-based deploys the `CNAME` file is not used). "Enforce HTTPS" on.
 
-`deploy-cloudflare.yml` on push to `main` (private hosting, [ADR 0006](adr/0006-cloudflare-pages-behind-access.md)): `npm ci --ignore-scripts` (wrangler and its whole dependency tree, locked in `tools/wrangler/`) → `scripts/cloudflare.py ensure-project` → `ensure-access` → `verify` → `timeleaf capture` → `timeleaf build --private` → `wrangler pages deploy` → `verify-deployment` → `prune-deployments`. It does nothing until its three secrets exist. At the switch-over (runbook, *Switch-over*) it replaces `deploy.yml`.
+`deploy-cloudflare.yml` on push to `main` (private hosting, [ADR 0006](adr/0006-cloudflare-pages-behind-access.md)): `npm ci --ignore-scripts` (wrangler and its whole dependency tree, locked in `tools/wrangler/`) → `scripts/cloudflare.py ensure-project` → `ensure-access` → `verify` → the feed relay (`relay-build`, upload to `timeleaf-feeds`, `verify-relay`; [ADR 0007](adr/0007-substack-feeds-through-a-relay.md)) → `timeleaf capture` → `timeleaf build --private` → `wrangler pages deploy` → `verify-deployment` → `prune-deployments`. It does nothing until its three secrets exist; a fourth, `FEED_RELAY_KEY`, switches the relay on. At the switch-over (runbook, *Switch-over*) it replaces `deploy.yml`.
 
 ### 2.5 Changes from the prototype that are required, not optional
 

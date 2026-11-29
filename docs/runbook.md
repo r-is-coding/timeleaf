@@ -73,6 +73,8 @@ uv run timeleaf reader remove <id>          # deletes readers/<id>/
 - *`ANTHROPIC_API_KEY` missing / 401*: add or rotate the secret (below).
 - *`reader check` failed* (in the first job): a reader's folder is incomplete or invalid; the log says what.
 
+**The deploy fails at *Feed relay is deployed and answers only to its key*.** `RELAY NOT LOCKED …` names the rule that did not hold (for example "a feed without the key got HTTP 200"). Nothing was captured or uploaded after it. If the relay answers when it should not: delete it (Cloudflare → **Workers & Pages → timeleaf-feeds → Settings → Delete project**), then look at `tools/feed-relay/_worker.js`. To run without a relay meanwhile: `gh secret delete FEED_RELAY_KEY -R r-is-coding/timeleaf`; Substack pieces then link out. If it only says `ConnectError` on a first run, the new address was not up yet: run the workflow again.
+
 **`canary-failed` issue opened.** An endpoint changed shape or blocks us. Run `uv run timeleaf canary` locally to see which: it checks the Substack profile, posts, post-by-id and activity endpoints, one publication archive, and LessWrong. Update `src/timeleaf/fetch/substack.py` and the fixtures in `tests/fixtures/`.
 
 **Scheduled runs stopped.** GitHub disables cron workflows in public repos after 60 days without commits. Actions → *Weekly edition* → *Enable workflow*.
@@ -89,8 +91,11 @@ uv run timeleaf reader remove <id>          # deletes readers/<id>/
 | `CLOUDFLARE_ACCOUNT_ID` | Settings → Secrets → Actions (repository) | deploy-cloudflare.yml |
 | `CLOUDFLARE_API_TOKEN` | same | deploy-cloudflare.yml. Permissions: see *Switch-over*, step A2 |
 | `READER_EMAILS` | same | deploy-cloudflare.yml: the addresses allowed to log in, comma-separated. Never printed |
+| `FEED_RELAY_KEY` (optional) | same | deploy-cloudflare.yml: the key of the feed relay ([ADR 0007](adr/0007-substack-feeds-through-a-relay.md)). Any random text of 32 characters or more. Without it no relay is deployed |
 
 Rotate: create the new key, update the secret, run the workflow with *dry_run*, then revoke the old key. Never paste keys into issues, PRs or chat. For the Cloudflare token: create a new token with the same permissions, `gh secret set CLOUDFLARE_API_TOKEN`, run *Deploy (Cloudflare, private)*, then delete the old token in Cloudflare.
+
+For the relay key: `python -c "import secrets; print(secrets.token_urlsafe(48))" | gh secret set FEED_RELAY_KEY -R r-is-coding/timeleaf`, then run *Deploy (Cloudflare, private)*. Nothing else holds the key: the relay is rebuilt with the new key's hash on that run, and the old key stops working.
 
 **Let someone in, or take them out.** Change `READER_EMAILS` (`gh secret set READER_EMAILS -R r-is-coding/timeleaf`, all addresses, comma-separated) and run *Deploy (Cloudflare, private)*. The one Access policy is rewritten to exactly that list, and because the list changed, every open session is ended: everyone logs in again, and someone taken out is out at once. If the run fails saying sessions could not be ended, do it by hand: Zero Trust → Access → Applications → each *Timeleaf (…)* application → *Revoke existing tokens*.
 
@@ -116,7 +121,8 @@ uv run timeleaf serve -d _private                   # look at it locally
 ```
 
 - **Where it lives.** `readers/<id>/library/<edition-date>/<n>.json` (n = the item's number in the edition) and `<n>-<k>.webp` pictures. The folder is **git-ignored** while this repository is public (DECISIONS.md, note 6). Do not force-add it.
-- **What capture does.** Substack posts (any domain, via `/api/v1/posts/<slug>`), LessWrong posts (GraphQL), anything else with `trafilatura`. HTML is sanitised with an allow-list; embeds become an "Embedded post: <url>" line; pictures become WebP ≤ 1200 px without metadata (at most 30 per item, 10 MB per file). Paid posts keep only the free part. Items already captured are kept; `--force` captures them again (a good capture is kept if the new attempt fails); `--max-images N` changes the cap. It prints item numbers and counts only.
+- **What capture does.** Substack posts (any domain) from the publication's feed, `/feed`, and if the post is not in it, from `/api/v1/posts/<slug>`; LessWrong posts (GraphQL); anything else with `trafilatura`. HTML is sanitised with an allow-list; embeds become an "Embedded post: <url>" line; pictures become WebP ≤ 1200 px without metadata (at most 30 per item, 10 MB per file). Paid posts keep only the free part. Items already captured are kept; `--force` captures them again (a good capture is kept if the new attempt fails); `--max-images N` changes the cap. It prints item numbers and counts only.
+- **Substack and GitHub.** Substack refuses GitHub's runners for everything under `substack.com` (not for Substacks on their own domains). In the deploy, capture asks those feeds through Timeleaf's relay on Cloudflare, project `timeleaf-feeds` ([ADR 0007](adr/0007-substack-feeds-through-a-relay.md)); on a laptop it asks Substack directly and needs no relay. The log line `item N: ok via substack-rss` shows a piece came from a feed. A feed holds the newest twenty or so posts, so an old piece can only come from the API, which GitHub cannot reach: it links out.
 - **When an item fails.** Its page shows the paper's own summary and a link to the original, and the edition links straight to the original. The reason is in `<n>.json` (`"status": "failed"`). Run `capture` again later to retry only the failures.
 - **The public build is unaffected.** `timeleaf build` without `--private` never reads the library; a test checks that its output is identical with and without one. The private build is `noindex`.
 - **In the weekly workflow** `capture` runs in its own job (`capture`, after the edition job) with read-only permissions and no git credentials, with `continue-on-error`, only to prove it works. Nothing is uploaded, committed or deployed there.

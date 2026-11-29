@@ -4,6 +4,7 @@ name: Deploy (Cloudflare, private)
 # behind Cloudflare Access. docs/adr/0006-cloudflare-pages-behind-access.md, docs/runbook.md "Switch-over".
 #
 # Does nothing until the three secrets exist (CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN, READER_EMAILS).
+# A fourth, FEED_RELAY_KEY, is optional: with it, Substack feeds are read through Timeleaf's relay.
 #
 # The reading room is other people's writing. While this repository is public, this workflow must never
 # upload a workflow artifact, save a cache, commit, or print a title or a line of text: tests/test_deploy_cloudflare.py
@@ -27,6 +28,7 @@ defaults:
 
 env:
   PROJECT: timeleaf
+  RELAY_PROJECT: timeleaf-feeds
 
 jobs:
   gate:
@@ -115,10 +117,37 @@ jobs:
           fi
           uv run python scripts/cloudflare.py verify-deployment --project "$PROJECT" --attempts 12 --wait 10
 
-      # --- 2. The paper. These steps get no secrets: capture reads other people's HTML.
-      # Editions with no capture yet are captured (on a fresh runner, that is all of them, until the
+      # --- 2. The feed relay (proposal 0006). Substack refuses GitHub's runners for everything under
+      # substack.com, so capture reads those feeds through a tiny function on Cloudflare. It is its own
+      # Pages project, outside the login (a workflow cannot log in by email): it answers only to
+      # FEED_RELAY_KEY, only for <name>.substack.com/feed, and that is checked from outside here. The
+      # file that is uploaded holds the key's hash, not the key. Without the secret, nothing is deployed
+      # and pieces GitHub cannot fetch link to the originals.
+      - name: Feed relay is deployed and answers only to its key
+        id: relay
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          FEED_RELAY_KEY: ${{ secrets.FEED_RELAY_KEY }}
+        run: |
+          if [ -z "$FEED_RELAY_KEY" ]; then
+            echo "::notice::No feed relay key is set, so Substack pieces that GitHub cannot fetch will link to the originals."
+            exit 0
+          fi
+          GITHUB_OUTPUT=/dev/null uv run python scripts/cloudflare.py ensure-project --name "$RELAY_PROJECT"
+          uv run python scripts/cloudflare.py relay-build --out "$RUNNER_TEMP/relay"
+          (cd tools/wrangler && npx --no-install wrangler pages deploy "$RUNNER_TEMP/relay" --project-name="$RELAY_PROJECT" --branch=main --no-bundle)
+          uv run python scripts/cloudflare.py verify-relay --project "$RELAY_PROJECT" --attempts 12 --wait 10
+          uv run python scripts/cloudflare.py prune-deployments --project "$RELAY_PROJECT" --keep 3
+
+      # --- 3. The paper. Capture reads other people's HTML, so these steps get no Cloudflare secret.
+      # Capture is given one thing: the relay's key, which lets its holder read public feeds and nothing
+      # else. Editions with no capture yet are captured (on a fresh runner, that is all of them, until the
       # library is committed to a private repository). The log shows item numbers and counts only.
       - name: Capture editions that have no library yet
+        env:
+          TIMELEAF_FEED_RELAY: ${{ steps.relay.outputs.relay }}
+          TIMELEAF_FEED_RELAY_KEY: ${{ secrets.FEED_RELAY_KEY }}
         run: |
           reader=$(jq -r .primary_reader config/site.json)
           for edition in "readers/$reader/editions/"*.json; do
@@ -133,7 +162,7 @@ jobs:
       - name: Build the private site
         run: uv run timeleaf build --private && rm -f _private/.timeleaf-build
 
-      # --- 3. Upload, then check again.
+      # --- 4. Upload, then check again.
       - name: Deploy to Cloudflare Pages
         working-directory: tools/wrangler
         env:

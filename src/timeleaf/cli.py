@@ -385,6 +385,7 @@ def capture(
     """
     from timeleaf.capture import edition_folder, library_of
     from timeleaf.capture.library import capture_edition
+    from timeleaf.capture.sources import Feeds
     from timeleaf.fetch.http import Http, public_client
 
     home = _home(readers, reader, site)
@@ -399,8 +400,15 @@ def capture(
     folder = edition_folder(library_of(home.dir), e)
     # Only public hosts (an SSRF guard), and no browser User-Agent: a 403 is a no (ADR 0005).
     http = Http(public_client(), min_interval=0.25, ua_fallback=False)
+    # Where *.substack.com refuses this machine (GitHub's runners), its feeds are read through
+    # Timeleaf's relay on Cloudflare, if one is configured (proposal 0006). The key is never printed.
+    feeds = Feeds(
+        http,
+        relay=os.environ.get("TIMELEAF_FEED_RELAY", "").strip() or None,
+        key=os.environ.get("TIMELEAF_FEED_RELAY_KEY", "").strip() or None,
+    )
     try:
-        caps = capture_edition(e, folder, http, max_images=max_images, force=force)
+        caps = capture_edition(e, folder, http, max_images=max_images, force=force, feeds=feeds)
     finally:
         http.close()
     for c in caps:

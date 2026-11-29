@@ -85,6 +85,7 @@
       "anyOf": [
         {
           "enum": [
+            "substack-rss",
             "substack",
             "lesswrong",
             "web"

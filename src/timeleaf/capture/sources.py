@@ -1,4 +1,4 @@
-"""Where a piece's full text comes from: Substack's post API, LessWrong's GraphQL, or the page itself.
+"""Where a piece's full text comes from: a Substack feed or post API, LessWrong's GraphQL, or the page.
 
 Each function returns ``Raw`` (unsanitised HTML plus what is known about the piece), or None when this
 source does not apply or did not answer. ``web`` returns a reason instead of None, because it is last.
@@ -10,8 +10,11 @@ import html
 import re
 import warnings
 from dataclasses import dataclass, field
+from email.utils import parsedate_to_datetime
 from typing import Any, Literal
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
+
+from lxml import etree
 
 from timeleaf.fetch.http import Http
 
@@ -36,7 +39,7 @@ MIN_WORDS = 40
 
 @dataclass
 class Raw:
-    via: Literal["substack", "lesswrong", "web"]
+    via: Literal["substack-rss", "substack", "lesswrong", "web"]
     html: str
     base_url: str
     title: str | None = None
@@ -55,6 +58,131 @@ def _str(v: Any) -> str | None:
 def substack_slug(url: str) -> str | None:
     m = _SUBSTACK_PATH.match(urlsplit(url).path)
     return m.group(1) if m else None
+
+
+# --------------------------------------------------------------------------- Substack feeds
+#
+# GitHub's runners are refused by everything under substack.com (HTTP 403 on 11 of 12 runners, for
+# feeds and the API alike, 2026-11-29), while a publication's feed answers Cloudflare and home
+# connections and carries each free post whole. So the feed is asked first, and from a refused
+# network it is asked through Timeleaf's own relay on Cloudflare (tools/feed-relay, proposal 0006).
+
+FEED_ACCEPT = "application/rss+xml, application/xml;q=0.9, text/xml;q=0.8"
+FEED_MIMES = {"application/rss+xml", "application/xml", "text/xml"}
+RELAY_HOST = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.substack\.com")
+RELAY_KEY_HEADER = "X-Timeleaf-Key"
+_CONTENT = "{http://purl.org/rss/1.0/modules/content/}encoded"
+_CREATOR = "{http://purl.org/dc/elements/1.1/}creator"
+# How a feed ends a paid post: the free part, then a paragraph that is only a link back to the post.
+_READ_MORE = re.compile(r'<p>\s*<a\s+href="([^"]+)"\s*>\s*Read more\s*</a>\s*</p>\s*$', re.I)
+_TAGS = re.compile(r"<[^>]+>")
+
+
+@dataclass
+class Feeds:
+    """Substack feeds, fetched once per host per run.
+
+    ``relay`` and ``key`` point at Timeleaf's feed relay. It is asked only for ``<name>.substack.com``
+    and only after that host refused this machine with a 403; its own 403 or 429 is a no (value 11).
+    """
+
+    http: Http
+    relay: str | None = None
+    key: str | None = None
+    _seen: dict[str, list[etree._Element]] = field(default_factory=dict)
+
+    def _fetch(self, scheme: str, host: str) -> bytes | None:
+        got = self.http.get(f"{scheme}://{host}/feed", accept=FEED_ACCEPT, max_bytes=MAX_PAGE_BYTES)
+        refused = got is None and self.http.last_error == "HTTP 403"
+        if refused and self.relay and self.key and RELAY_HOST.fullmatch(host):
+            got = self.http.get(
+                f"{self.relay.rstrip('/')}/feed?host={quote(host, safe='')}",
+                accept=FEED_ACCEPT,
+                max_bytes=MAX_PAGE_BYTES,
+                headers={RELAY_KEY_HEADER: self.key},
+            )
+        if got is None or got.mime not in FEED_MIMES:
+            return None
+        return got.content
+
+    def items(self, scheme: str, host: str) -> list[etree._Element]:
+        host = host.lower()
+        if host not in self._seen:
+            data = self._fetch(scheme, host)
+            self._seen[host] = parse_feed(data) if data is not None else []
+        return self._seen[host]
+
+
+def parse_feed(data: bytes) -> list[etree._Element]:
+    """The feed's ``<item>`` elements; none if this is not an RSS feed.
+
+    A feed is somebody else's file: no entities are expanded, nothing is loaded from the network or
+    from a DTD, and lxml's size limits stay on.
+    """
+    parser = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False, huge_tree=False)
+    try:
+        root = etree.fromstring(data, parser)
+    except (etree.XMLSyntaxError, ValueError):
+        return []
+    channel = root.find("channel") if root.tag == "rss" else None
+    return channel.findall("item") if channel is not None else []
+
+
+def _feed_date(value: str | None) -> str | None:
+    try:
+        return parsedate_to_datetime(value or "").date().isoformat()
+    except (TypeError, ValueError):
+        return None
+
+
+def _letters(fragment: str) -> str:
+    """Only the letters and digits of a piece of HTML, for comparing two renderings of one text."""
+    return "".join(ch for ch in html.unescape(_TAGS.sub("", fragment)).lower() if ch.isalnum())
+
+
+def substack_feed(feeds: Feeds, url: str) -> Raw | None:
+    """A Substack post out of its publication's feed (the newest 20 posts or so), or None.
+
+    Free posts are whole in the feed, and after the sanitiser they are the same page as the post
+    API's ``body_html`` (checked byte for byte on four publications, 2026-11-29). A paid post has
+    only its free part, which is all we keep (PRINCIPLES value 11).
+    """
+    slug = substack_slug(url)
+    parts = urlsplit(url)
+    if not slug or parts.scheme not in ("http", "https") or not parts.hostname:
+        return None
+    for item in feeds.items(parts.scheme, parts.netloc):
+        link = _str(item.findtext("link"))
+        if not link or urlsplit(link).path.rstrip("/") != f"/p/{slug}":
+            continue
+        body = _str(item.findtext(_CONTENT))
+        if not body:
+            return None
+        paywalled = False
+        more = _READ_MORE.search(body)
+        if more and urlsplit(html.unescape(more.group(1))).path.rstrip("/") == f"/p/{slug}":
+            body, paywalled = body[: more.start()], True
+        # With no subtitle, Substack puts the start of the text in <description>: not a subtitle.
+        # (Feeds escape the description twice: "&amp;#8217;" in the file, "&#8217;" once parsed.)
+        subtitle = _str(html.unescape(item.findtext("description") or ""))
+        if subtitle and _letters(body).startswith(_letters(subtitle)):
+            subtitle = None
+        cover = item.find("enclosure")
+        picture = cover is not None and (cover.get("type") or "").startswith("image/")
+        channel = item.getparent()
+        return Raw(
+            via="substack-rss",
+            html=body,
+            base_url=link,
+            title=_str(item.findtext("title")),
+            subtitle=subtitle,
+            authors=[n for n in (_str(item.findtext(_CREATOR)),) if n],
+            date=_feed_date(item.findtext("pubDate")),
+            publication=_str(channel.findtext("title")) if channel is not None else None,
+            paywalled=paywalled,
+            cover=_str(cover.get("url")) if cover is not None and picture else None,
+        )
+    return None
 
 
 def _publication(p: dict[str, Any]) -> str | None:
