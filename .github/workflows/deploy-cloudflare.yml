@@ -13,11 +13,6 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      skip_first_check:
-        description: Skip the check before uploading. Honoured only while the project has no deployment at all (use if the very first run stopped there with a 404 or 5xx, never after a 200)
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -65,7 +60,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      SKIP_FIRST_CHECK: ${{ inputs.skip_first_check || false }}
       WRANGLER_SEND_METRICS: "false"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -104,18 +98,22 @@ jobs:
           READER_EMAILS: ${{ secrets.READER_EMAILS }}
         run: uv run python scripts/cloudflare.py ensure-access --project "$PROJECT"
 
-      # Fails here, with nothing uploaded, if any address would answer without a login: the project's
-      # address, a made-up deployment address (the wildcard rule) and every attached custom domain.
-      # skip_first_check is honoured only while the project has never been deployed to.
+      # Fails here, before the paper is uploaded, if any address would answer without a login: the
+      # project's address, the newest deployment's own address (the wildcard rule) and every attached
+      # custom domain. Cloudflare serves no made-up deployment address, so the wildcard rule can only be
+      # tested on a real one: on the very first run, an empty page (no articles) is uploaded first.
       - name: Check the lock from outside, before uploading
-        if: ${{ !(env.SKIP_FIRST_CHECK == 'true' && steps.project.outputs.deployed == 'false') }}
         env:
-          PAGES_HOST: ${{ steps.project.outputs.host }}
-          PAGES_DOMAINS: ${{ steps.project.outputs.domains }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          DEPLOYED: ${{ steps.project.outputs.deployed }}
         run: |
-          args=(--host "$PAGES_HOST" --host "lockcheck-$GITHUB_RUN_ID.$PAGES_HOST")
-          for domain in $PAGES_DOMAINS; do args+=(--host "$domain"); done
-          uv run python scripts/cloudflare.py verify "${args[@]}" --attempts 12 --wait 10
+          if [ "$DEPLOYED" != "true" ]; then
+            mkdir -p "$RUNNER_TEMP/empty"
+            printf '<!doctype html>\n<meta charset="utf-8">\n<title>Timeleaf</title>\n<p>Timeleaf</p>\n' > "$RUNNER_TEMP/empty/index.html"
+            (cd tools/wrangler && npx --no-install wrangler pages deploy "$RUNNER_TEMP/empty" --project-name="$PROJECT" --branch=main)
+          fi
+          uv run python scripts/cloudflare.py verify-deployment --project "$PROJECT" --attempts 12 --wait 10
 
       # --- 2. The paper. These steps get no secrets: capture reads other people's HTML.
       # Editions with no capture yet are captured (on a fresh runner, that is all of them, until the

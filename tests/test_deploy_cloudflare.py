@@ -102,38 +102,42 @@ def test_no_expression_is_pasted_into_a_shell_script() -> None:
 
 def test_the_lock_comes_before_the_paper() -> None:
     body = code()
+    before, after = step("before uploading"), step("after uploading")
     order = [
-        "npm ci --ignore-scripts",
-        "cloudflare.py ensure-project",
-        "cloudflare.py ensure-access",
-        "cloudflare.py verify ",
-        "timeleaf capture",
-        "timeleaf build --private",
-        "wrangler pages deploy",
-        "cloudflare.py verify-deployment",
-        "cloudflare.py prune-deployments",
+        body.index("npm ci --ignore-scripts"),
+        body.index("cloudflare.py ensure-project"),
+        body.index("cloudflare.py ensure-access"),
+        body.index(before),
+        body.index("timeleaf capture"),
+        body.index("timeleaf build --private"),
+        body.index('wrangler pages deploy "$GITHUB_WORKSPACE/_private"'),
+        body.index(after),
+        body.index("cloudflare.py prune-deployments"),
     ]
-    at = [body.index(o) for o in order]
-    assert at == sorted(at), "Access must be in place and checked before anything is built or uploaded"
-    for o in order:
-        assert body.count(o) == 1, o
+    assert order == sorted(order), "Access must be in place and checked before anything is built or uploaded"
+    # The paper is uploaded once; the only other upload is the empty first-run page, before the check.
+    assert body.count("wrangler pages deploy") == 2
+    assert body.count('wrangler pages deploy "$GITHUB_WORKSPACE/_private"') == 1
+    assert 'wrangler pages deploy "$RUNNER_TEMP/empty"' in before
+    for once in ("cloudflare.py ensure-project", "cloudflare.py ensure-access", "timeleaf build --private"):
+        assert body.count(once) == 1, once
     # A failed check fails the job: no step may be allowed to fail quietly.
     assert "continue-on-error" not in body
 
 
-def test_every_kind_of_address_is_checked_before_anything_is_uploaded() -> None:
-    """The project's address, the wildcard rule (a made-up deployment address) and attached domains."""
+def test_every_kind_of_address_is_checked_before_the_paper_is_uploaded() -> None:
+    """The project's address, a real deployment address (the wildcard rule) and attached domains.
+
+    Cloudflare serves no made-up deployment address (the first live run got a connection error for
+    one), so the check uses the newest deployment; on the first run an empty page is uploaded first."""
     before = step("before uploading")
-    assert '--host "$PAGES_HOST"' in before
-    assert '--host "lockcheck-$GITHUB_RUN_ID.$PAGES_HOST"' in before
-    assert "PAGES_HOST: ${{ steps.project.outputs.host }}" in before
-    assert "PAGES_DOMAINS: ${{ steps.project.outputs.domains }}" in before
-    assert 'for domain in $PAGES_DOMAINS; do args+=(--host "$domain"); done' in before
-    # It can be skipped by hand only while the project has never been deployed to.
-    assert (
-        "if: ${{ !(env.SKIP_FIRST_CHECK == 'true' && steps.project.outputs.deployed == 'false') }}" in before
-    )
-    assert sum("SKIP_FIRST_CHECK ==" in s or "if:" in s for s in steps()) == 1, "no other step is conditional"
+    assert "cloudflare.py verify-deployment" in before
+    assert "DEPLOYED: ${{ steps.project.outputs.deployed }}" in before
+    assert 'if [ "$DEPLOYED" != "true" ]; then' in before
+    # The first-run page holds no articles: it is written here, not taken from the build.
+    assert "<p>Timeleaf</p>" in before and "_private" not in before
+    assert "lockcheck" not in code() and "skip_first_check" not in code().lower()
+    assert not any("if:" in s for s in steps()), "no step is skipped conditionally"
 
 
 def test_the_check_after_uploading_fails_closed() -> None:
@@ -154,8 +158,11 @@ def test_the_uploader_is_installed_from_a_lockfile_without_scripts_or_secrets() 
     assert "working-directory: tools/wrangler" in install
     assert "run: npm ci --ignore-scripts" in install
     assert "secrets." not in install
-    deploy = step("pages deploy")
+    deploy = step('pages deploy "$GITHUB_WORKSPACE/_private"')
     assert "working-directory: tools/wrangler" in deploy
+    assert '(cd tools/wrangler && npx --no-install wrangler pages deploy "$RUNNER_TEMP/empty"' in step(
+        "before uploading"
+    )
     assert 'npx --no-install wrangler pages deploy "$GITHUB_WORKSPACE/_private" ' in deploy
     assert '--project-name="$PROJECT"' in deploy and "--branch=main" in deploy
     assert "npx --yes" not in body and "wrangler@" not in body and "npm install" not in body
@@ -177,7 +184,7 @@ def test_the_uploader_is_installed_from_a_lockfile_without_scripts_or_secrets() 
 def test_secrets_reach_only_the_steps_that_talk_to_cloudflare() -> None:
     """Capture parses other people's HTML, so it and the build run without any secret (ADR 0005, 8)."""
     with_secrets = [s for s in steps() if "secrets." in s]
-    assert len(with_secrets) == 5
+    assert len(with_secrets) == 6  # project, access, check before, deploy, check after, prune
     for s in with_secrets:
         assert re.search(
             r"cloudflare\.py (ensure-|verify-deployment|prune-deployments)|wrangler pages deploy", s

@@ -28,3 +28,6 @@ Thumbs.db
 # weekly workflow scratch files
 report.md
 pr-body.md
+
+# Claude Code session files and agent worktrees
+.claude/
