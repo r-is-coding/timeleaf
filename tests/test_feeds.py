@@ -241,6 +241,7 @@ def test_a_refused_substack_feed_is_asked_through_the_relay_with_the_key() -> No
         ("timeleaf-feeds.pages.dev/feed?host=ada.substack.com", KEY),
     ]
     assert substack_feed(feeds, "https://ada.substack.com/p/on-leeks") is not None and len(seen) == 2
+    assert feeds.summary() == "Feeds asked. direct: 1 HTTP 403; relay: 1 ok"
     assert KEY not in " ".join(http.health.failed)
 
 
@@ -276,8 +277,21 @@ def test_a_no_from_the_relay_is_a_no(status: int, tmp_path: Path) -> None:
     )[0]
     assert (c.status, c.reason) == ("failed", "the page did not load")
     asked = [s for s, _ in seen]
+    feeds = Feeds(http, relay=RELAY, key=KEY)
+    assert substack_feed(feeds, "https://ada.substack.com/p/on-leeks") is None
+    assert feeds.summary() == f"Feeds asked. direct: 1 HTTP 403; relay: 1 HTTP {status}"
+    assert "ada" not in feeds.summary() and "pages.dev" not in feeds.summary()
     assert asked.count("timeleaf-feeds.pages.dev/feed?host=ada.substack.com") == 1
     assert asked[-2:] == ["ada.substack.com/api/v1/posts/on-leeks", "ada.substack.com/p/on-leeks"]
+
+
+def test_the_summary_says_when_there_is_no_relay_and_what_was_not_a_feed() -> None:
+    http = mock({"a.example/feed": (200, "text/html", "<html>"), "b.example/feed": (200, RSS, feed())})
+    feeds = Feeds(http)
+    assert feeds.summary() == ""
+    for host in ("a.example", "b.example", "c.example"):
+        feeds.items("https", host)
+    assert feeds.summary() == "Feeds asked. direct: 1 HTTP 404, 1 not a feed, 1 ok; no relay configured"
 
 
 def test_fetch_raw_works_without_being_given_feeds() -> None:

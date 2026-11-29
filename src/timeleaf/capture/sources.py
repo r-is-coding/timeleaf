@@ -9,6 +9,7 @@ from __future__ import annotations
 import html
 import re
 import warnings
+from collections import Counter
 from dataclasses import dataclass, field
 from email.utils import parsedate_to_datetime
 from typing import Any, Literal
@@ -90,20 +91,40 @@ class Feeds:
     relay: str | None = None
     key: str | None = None
     _seen: dict[str, list[etree._Element]] = field(default_factory=dict)
+    # What each feed request came to, for the run's log: ("direct" or "relay", "ok" or the error).
+    outcomes: Counter[tuple[str, str]] = field(default_factory=Counter)
+
+    def _ask(self, route: str, url: str, headers: dict[str, str] | None = None) -> bytes | None:
+        got = self.http.get(url, accept=FEED_ACCEPT, max_bytes=MAX_PAGE_BYTES, headers=headers)
+        if got is None:
+            self.outcomes[route, self.http.last_error or "failed"] += 1
+            return None
+        if got.mime not in FEED_MIMES:
+            self.outcomes[route, "not a feed"] += 1
+            return None
+        self.outcomes[route, "ok"] += 1
+        return got.content
 
     def _fetch(self, scheme: str, host: str) -> bytes | None:
-        got = self.http.get(f"{scheme}://{host}/feed", accept=FEED_ACCEPT, max_bytes=MAX_PAGE_BYTES)
-        refused = got is None and self.http.last_error == "HTTP 403"
+        data = self._ask("direct", f"{scheme}://{host}/feed")
+        refused = data is None and self.http.last_error == "HTTP 403"
         if refused and self.relay and self.key and RELAY_HOST.fullmatch(host):
-            got = self.http.get(
-                f"{self.relay.rstrip('/')}/feed?host={quote(host, safe='')}",
-                accept=FEED_ACCEPT,
-                max_bytes=MAX_PAGE_BYTES,
-                headers={RELAY_KEY_HEADER: self.key},
-            )
-        if got is None or got.mime not in FEED_MIMES:
-            return None
-        return got.content
+            url = f"{self.relay.rstrip('/')}/feed?host={quote(host, safe='')}"
+            data = self._ask("relay", url, {RELAY_KEY_HEADER: self.key})
+        return data
+
+    def summary(self) -> str:
+        """One line for the log: counts and status codes, never an address."""
+        if not self.outcomes:
+            return ""
+        parts = []
+        for route in ("direct", "relay"):
+            got = sorted((what, n) for (r, what), n in self.outcomes.items() if r == route)
+            if got:
+                parts.append(f"{route}: " + ", ".join(f"{n} {what}" for what, n in got))
+        if not (self.relay and self.key):
+            parts.append("no relay configured")
+        return "Feeds asked. " + "; ".join(parts)
 
     def items(self, scheme: str, host: str) -> list[etree._Element]:
         host = host.lower()
