@@ -57,6 +57,100 @@
       "title": "Colophon",
       "type": "object"
     },
+    "DayWeather": {
+      "additionalProperties": false,
+      "description": "One day of the week's sky over the reader's city, quantised to one of four states.",
+      "properties": {
+        "date": {
+          "format": "date",
+          "title": "Date",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "clear",
+            "cloudy",
+            "rain",
+            "snow"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "temp_min": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "°C",
+          "title": "Temp Min"
+        },
+        "temp_max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "°C",
+          "title": "Temp Max"
+        },
+        "precipitation_mm": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Precipitation Mm",
+          "type": "number"
+        },
+        "sunshine_hours": {
+          "default": 0,
+          "maximum": 24,
+          "minimum": 0,
+          "title": "Sunshine Hours",
+          "type": "number"
+        },
+        "sunrise": {
+          "anyOf": [
+            {
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Local time HH:MM; none in polar night",
+          "title": "Sunrise"
+        },
+        "sunset": {
+          "anyOf": [
+            {
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Local time HH:MM; none in polar day",
+          "title": "Sunset"
+        }
+      },
+      "required": [
+        "date",
+        "state"
+      ],
+      "title": "DayWeather",
+      "type": "object"
+    },
     "Item": {
       "additionalProperties": false,
       "properties": {
@@ -210,6 +304,52 @@
       ],
       "title": "Section",
       "type": "object"
+    },
+    "Weather": {
+      "additionalProperties": false,
+      "description": "The week's weather, fetched once when the edition is made (timeleaf.fetch.weather) and kept.",
+      "properties": {
+        "place": {
+          "description": "The city's name, as in the reader's place",
+          "minLength": 1,
+          "title": "Place",
+          "type": "string"
+        },
+        "days": {
+          "description": "Oldest first",
+          "items": {
+            "$ref": "#/$defs/DayWeather"
+          },
+          "maxItems": 8,
+          "minItems": 7,
+          "title": "Days",
+          "type": "array"
+        },
+        "dominant": {
+          "description": "The most common state; it picks the paper's tint",
+          "enum": [
+            "clear",
+            "cloudy",
+            "rain",
+            "snow"
+          ],
+          "title": "Dominant",
+          "type": "string"
+        },
+        "source": {
+          "const": "open-meteo",
+          "default": "open-meteo",
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "place",
+        "days",
+        "dominant"
+      ],
+      "title": "Weather",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -246,6 +386,18 @@
     },
     "colophon": {
       "$ref": "#/$defs/Colophon"
+    },
+    "weather": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Weather"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Optional: an edition without it has the neutral tint and no sky"
     }
   },
   "required": [

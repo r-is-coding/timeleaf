@@ -1,6 +1,7 @@
 """Render every edition into a static site (ADR 0001, 0002).
 
-The build is deterministic and idempotent: same inputs, same bytes out.
+The build is deterministic and idempotent: same inputs, same bytes out. It never uses the network:
+the week's weather is in the edition file, and lengths come from the edition or the library.
 """
 
 from __future__ import annotations
@@ -19,14 +20,19 @@ from jinja2 import Environment, PackageLoader, StrictUndefined
 from markupsafe import Markup, escape
 from pydantic import BaseModel, ConfigDict
 
+from timeleaf import sky
+from timeleaf.build import skyline
+from timeleaf.build.skyline import Spire
 from timeleaf.capture import load_captures
 from timeleaf.capture.sanitise import clean_local
-from timeleaf.models import Capture, Edition, Item, Section
+from timeleaf.models import Capture, Edition, Item, Place, Section
 
 STATIC = Path(__file__).parent / "static"
 READ_CSS = "read.css"  # reading-room styles: only in the private build
+SUN_JS = "sun.js"  # the one script: day or night edition by the sun over the reader's city
 MARKER = ".timeleaf-build"
 WORDS_PER_MINUTE = 230
+NUMBER_WORDS = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
 
 
 class SiteConfig(BaseModel):
@@ -79,21 +85,27 @@ class Entry:
     item: Item
     n: int  # 1-based position in the edition, for "4 of 17"
     anchor: str  # element id the front-page index jumps to
-    mins: int | None  # reading time of the linked piece; None when unknown (never estimated)
+    mins: int | None  # reading time of the piece; None when unknown (never estimated from our summary)
+    words: int  # the piece's length: what its spire shows
 
 
 @dataclass(frozen=True)
 class Contents:
-    """What the front-page index needs: every non-empty section with its numbered items, and the totals."""
+    """Every non-empty section with its numbered items, the skyline, and the edition's size."""
 
     sections: list[tuple[Section, list[Entry]]]
     count: int
     paper_mins: int  # reading the edition itself, top to bottom
-    linked_mins: int  # what is behind the links: items that have both a url and a reading time
+    words: int  # the length of every piece together
 
     @property
     def entries(self) -> list[Entry]:
         return [x for _, xs in self.sections for x in xs]
+
+    @property
+    def mins(self) -> int:
+        """Reading every piece in full."""
+        return _minutes(self.words) if self.words else 0
 
     @property
     def lead(self) -> Entry | None:
@@ -104,6 +116,21 @@ class Contents:
     def lead_section(self) -> Section | None:
         return self.sections[0][0] if self.sections else None
 
+    @property
+    def spires(self) -> list[Spire]:
+        """The skyline: one spire per piece in reading order, grouped by section."""
+        return [
+            Spire(x.n, x.words, x.mins, x.item.title, g)
+            for g, (_, xs) in enumerate(self.sections)
+            for x in xs
+        ]
+
+    def after(self, n: int) -> tuple[int, int]:
+        """How many pieces come after piece ``n``, and the minutes it takes to read them."""
+        rest = [x for x in self.entries if x.n > n]
+        words = sum(x.words for x in rest)
+        return len(rest), (_minutes(words) if words else 0)
+
 
 def _minutes(words: int) -> int:
     return max(1, math.ceil(words / WORDS_PER_MINUTE))
@@ -113,10 +140,31 @@ def _words(*texts: str | None) -> int:
     return sum(len(t.split()) for t in texts if t)
 
 
-def contents(e: Edition) -> Contents:
+def length(i: Item, cap: Capture | None = None) -> tuple[int, int | None]:
+    """A piece's length in words and its reading time, from the best source there is.
+
+    1. The captured text, counted (private build). A paid piece's capture is only its free part, so
+       it comes after the next one.
+    2. The reading time the source gave, at 230 words a minute.
+    3. Our own summary's word count, so the piece still has a (short) spire. No reading time is
+       claimed then: a time is never estimated from a summary.
+    """
+    full = cap is not None and cap.status == "ok" and cap.words > 0
+    if cap is not None and full and not cap.paywalled:
+        return cap.words, _minutes(cap.words)
+    if i.mins:
+        return i.mins * WORDS_PER_MINUTE, i.mins
+    if cap is not None and full:
+        return cap.words, _minutes(cap.words)
+    return _words(i.body), None
+
+
+def contents(e: Edition, caps: dict[int, Capture] | None = None) -> Contents:
+    """``caps``: the edition's captures by item number (private build); they give measured lengths."""
     sections: list[tuple[Section, list[Entry]]] = []
     n = 0
     words = _words(e.lede)
+    total = 0
     for s in e.sections:
         if not s.items:  # an empty section has no opener, no index entry and no number
             continue
@@ -125,10 +173,14 @@ def contents(e: Edition) -> Contents:
         for i in s.items:
             n += 1
             words += _words(i.kicker, i.title, i.body, i.why)
-            entries.append(Entry(i, n, f"item-{n}", i.mins))
+            cap = caps.get(n) if caps else None
+            if cap is not None and cap.url != i.url:
+                cap = None  # the edition was edited after the capture: this text is for another piece
+            size, mins = length(i, cap)
+            total += size
+            entries.append(Entry(i, n, f"item-{n}", mins, size))
         sections.append((s, entries))
-    linked = sum(x.mins for _, xs in sections for x in xs if x.item.url and x.mins)
-    return Contents(sections, n, _minutes(words), linked)
+    return Contents(sections, n, _minutes(words), total)
 
 
 def _duration(mins: int) -> str:
@@ -137,6 +189,28 @@ def _duration(mins: int) -> str:
         return f"{mins} min"
     hours, rest = divmod(5 * round(mins / 5), 60)
     return f"{hours} h {rest} min" if rest else f"{hours} h"
+
+
+def _word_count(words: int) -> str:
+    """'870 words'; from a thousand up, to the nearest hundred: '54,700 words'."""
+    if words >= 1000:
+        words = 100 * round(words / 100)
+    return f"{words:,} word{'' if words == 1 else 's'}"
+
+
+def size_line(c: Contents) -> str:
+    """'17 pieces · 54,700 words · about 3 h 45 min': the true size of the edition."""
+    parts = [f"{c.count} piece{'' if c.count == 1 else 's'}"]
+    if c.words:
+        parts += [_word_count(c.words), f"about {_duration(c.mins)}"]
+    return " · ".join(parts)
+
+
+def here_line(c: Contents) -> str:
+    """'Or five minutes, on this page.': the edition's own text, as the short way through."""
+    m = c.paper_mins
+    count = NUMBER_WORDS[m] if m < len(NUMBER_WORDS) else str(m)
+    return f"Or {count} minute{'' if m == 1 else 's'}, on this page."
 
 
 def _env() -> Environment:
@@ -150,24 +224,22 @@ def _env() -> Environment:
     )
     env.filters["longdate"] = lambda d: f"{d.day} {d:%B %Y}"
     env.filters["duration"] = _duration
-    env.globals["contents"] = contents
     return env
 
 
+def _version(name: str) -> str:
+    """Cache-busting token for a static file. Line endings are normalised: every OS builds the same bytes."""
+    data = (STATIC / name).read_bytes().replace(b"\r\n", b"\n")
+    return hashlib.sha256(data).hexdigest()[:10]
+
+
 def _asset_version() -> str:
-    """Cache-busting token for style.css. Line endings are normalised so every OS builds the same bytes."""
-    css = (STATIC / "style.css").read_bytes().replace(b"\r\n", b"\n")
-    return hashlib.sha256(css).hexdigest()[:10]
+    return _version("style.css")
 
 
 def read_path(e: Edition, n: int) -> str:
     """The reading-room page of item ``n`` (private build only)."""
     return f"/read/{e.date.isoformat()}/{n}/"
-
-
-def _read_css_version() -> str:
-    css = (STATIC / READ_CSS).read_bytes().replace(b"\r\n", b"\n")
-    return hashlib.sha256(css).hexdigest()[:10]
 
 
 def _host(url: str) -> str:
@@ -176,7 +248,7 @@ def _host(url: str) -> str:
 
 
 def _byline(cap: Capture | None, x: Entry) -> list[str]:
-    """Author · publication · date · reading time, each only when known."""
+    """Author · publication · date, each only when known."""
     parts: list[str] = []
     if cap and cap.status == "ok":
         if cap.authors:
@@ -193,9 +265,6 @@ def _byline(cap: Capture | None, x: Entry) -> list[str]:
                 parts.append(cap.date)
     elif x.item.source:
         parts.append(x.item.source)
-    mins = x.mins or (_minutes(cap.words) if cap and cap.status == "ok" and cap.words else None)
-    if mins:
-        parts.append(f"{mins} min read")
     return parts
 
 
@@ -213,22 +282,32 @@ def _page_html(cap: Capture, folder: Path) -> tuple[str, list[str]]:
     return clean_local(html), present
 
 
-def _write_reading_room(e: Edition, library: Path, out: Path, write: Callable[..., None]) -> dict[int, str]:
+def _captures(e: Edition, library: Path) -> dict[int, Capture]:
+    """The edition's captures that still belong to its items (an edited item's old capture is dropped)."""
+    caps = load_captures(library / e.date.isoformat())
+    urls = {n: i.url for n, i in enumerate((i for s in e.sections if s.items for i in s.items), start=1)}
+    return {n: cap for n, cap in caps.items() if urls.get(n) == cap.url}
+
+
+def _write_reading_room(
+    e: Edition,
+    c: Contents,
+    caps: dict[int, Capture],
+    folder: Path,
+    out: Path,
+    write: Callable[..., None],
+) -> dict[int, str]:
     """Write ``/read/<date>/<n>/`` for every linked item of ``e``; return the items whose text was captured.
 
     An item whose capture failed, or that was never captured, still gets a page (so previous / next
     walks the whole edition), with the paper's own summary and a clear link out.
     """
-    folder = library / e.date.isoformat()
-    caps = load_captures(folder)
-    c = contents(e)
     section_of = {x.n: s for s, xs in c.sections for x in xs}
     linked = [x for x in c.entries if x.item.url]
+    spires = c.spires
     captured: dict[int, str] = {}
     for k, x in enumerate(linked):
         cap = caps.get(x.n)
-        if cap is not None and cap.url != x.item.url:
-            cap = None  # the edition was edited after the capture: this text is for another piece
         ok = cap is not None and cap.status == "ok"
         html, files = _page_html(cap, folder) if cap is not None and ok else ("", [])
         path = read_path(e, x.n)
@@ -236,6 +315,7 @@ def _write_reading_room(e: Edition, library: Path, out: Path, write: Callable[..
         for f in files:
             target.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(folder / f, target / f)
+        left, left_mins = c.after(x.n)
         write(
             f"{path.strip('/')}/index.html",
             "read.html.j2",
@@ -253,12 +333,35 @@ def _write_reading_room(e: Edition, library: Path, out: Path, write: Callable[..
             host=_host(x.item.url or ""),
             prev=linked[k - 1] if k > 0 else None,
             next=linked[k + 1] if k + 1 < len(linked) else None,
+            strip=skyline.strip(spires, x.n),
+            left=left,
+            left_mins=left_mins,
             read_path=read_path,
             canonical=None,
+            tint=sky.tint(e.weather),
         )
         if ok:
             captured[x.n] = path
     return captured
+
+
+def _cover(e: Edition, c: Contents, read: dict[int, str]) -> dict[str, object]:
+    """Everything the edition page shows that is worked out from lengths and weather."""
+    spires = c.spires
+    hrefs = {x.n: read.get(x.n, f"#{x.anchor}") for x in c.entries}
+    links = skyline.cover_links(spires, e.weather, hrefs) if spires else None
+    return {
+        "c": c,
+        "tint": sky.tint(e.weather),
+        "dateline": sky.dateline(e.weather) if e.weather else None,
+        "sunset": sky.sunset_line(e.weather, e.date) if e.weather else None,
+        "sky_picture": skyline.cover_picture(spires, e.weather, alone=links is None) if spires else None,
+        "sky_links": links,
+        "size_line": size_line(c),
+        "here_line": here_line(c),
+        "spire": {x.n: skyline.row_spire(spires, x.n) for x in c.entries},
+        "hrefs": hrefs,
+    }
 
 
 def _feed_html(e: Edition) -> str:
@@ -292,6 +395,7 @@ def build(
     *,
     paper_name: str,
     library: Path | None = None,
+    place: Place | None = None,
 ) -> list[Page]:
     """Render one reader's paper at the root of ``out``. Only that reader's editions are read.
 
@@ -299,6 +403,9 @@ def build(
     item gets a reading-room page at ``/read/<date>/<n>/`` with the captured full text, and titles link
     there. Without it (the public build) the library is never read and the output is exactly the public
     paper: outbound links, no captured text.
+
+    ``place`` is the reader's city: the one script (static/sun.js) uses its coordinates to choose the
+    day or night edition. Without it pages follow the device's light or dark setting.
     """
     editions = load_editions(editions_dir)
     if not editions:
@@ -311,26 +418,39 @@ def build(
     env = _env()
     _prepare_out(out)
     shutil.copytree(STATIC, out / "static", ignore=None if private else shutil.ignore_patterns(READ_CSS))
-    ver = _asset_version()
     latest = editions[-1]
-    common: dict[str, object] = {"site": site, "v": ver, "latest": latest, "edition_path": edition_path}
-    common["private"] = private
+    common: dict[str, object] = {
+        "site": site,
+        "v": _asset_version(),
+        "sv": _version(SUN_JS),
+        "latest": latest,
+        "edition_path": edition_path,
+        "private": private,
+        "place": place,
+        "tint": sky.tint(latest.weather),  # pages that are not about one edition wear the latest one's
+    }
     if private:
-        common["rv"] = _read_css_version()
+        common["rv"] = _version(READ_CSS)
     pages: list[Page] = []
-    reads: dict[dt.date, dict[int, str]] = {e.date: {} for e in editions}  # edition -> item -> page
+    covers: dict[dt.date, dict[str, object]] = {}
 
     def write(file: str, template: str, path: str | None, **ctx: object) -> None:
         target = out / file
         target.parent.mkdir(parents=True, exist_ok=True)
-        html = env.get_template(template).render(**common, page_path=path, **ctx)
+        html = env.get_template(template).render(**{**common, "page_path": path, **ctx})
         target.write_text(html, encoding="utf-8", newline="\n")
         if path is not None:
             pages.append(Page(path, file))
 
-    if library is not None:
-        for e in editions:
-            reads[e.date] = _write_reading_room(e, library, out, write)
+    for e in editions:
+        read: dict[int, str] = {}  # item -> its reading-room page
+        if library is not None:
+            caps = _captures(e, library)
+            c = contents(e, caps)
+            read = _write_reading_room(e, c, caps, library / e.date.isoformat(), out, write)
+        else:
+            c = contents(e)
+        covers[e.date] = {**_cover(e, c, read), "read": read}
 
     for idx, e in enumerate(editions):
         prev = editions[idx - 1] if idx > 0 else None
@@ -343,7 +463,7 @@ def build(
             prev=prev,
             next=nxt,
             canonical=site.url(edition_path(e)),
-            read=reads[e.date],
+            **covers[e.date],
         )
     write(
         "index.html",
@@ -353,7 +473,7 @@ def build(
         prev=editions[-2] if len(editions) > 1 else None,
         next=None,
         canonical=site.url(edition_path(latest)),
-        read=reads[latest.date],
+        **covers[latest.date],
     )
     write(
         "archive/index.html",

@@ -181,6 +181,9 @@ def test_prompt_states_the_editorial_rules(richard: ReaderHome) -> None:
         p.index(s) for s in ["the reader's friends:", "the reader's signals", "breadth:", "a single roundup"]
     ]
     assert order == sorted(order)
+    # proposal 0004: every piece is read inside the paper, so full texts win ties (never over a friend)
+    assert "prefer the piece that can be read in full" in p and "tie-breaker, not a filter" in p
+    assert "every new post by a friend appears whatever its paywall" in p
 
 
 def test_user_message_contains_context(candidates: Candidates, sources: Sources, edition1: Edition) -> None:

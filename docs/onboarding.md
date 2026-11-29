@@ -61,6 +61,10 @@ If some of them write weekly round-ups of what happened in a field, say which: T
 
 People whose writing you never want to miss, whatever it is about. Everything they publish will be in your paper. Weeks when they publish nothing are simply not mentioned.
 
+### 7. Your city (optional)
+
+Your paper shows the week's weather over your city behind its skyline, and switches to its night edition when the sun sets there. A city is enough: no address. Its name and rough position are part of your paper's pages. Leave this out and your paper has no sky and follows your device's light or dark setting.
+
 ## What happens next
 
 1. The owner sets up your paper from your answers.
@@ -83,7 +87,7 @@ Then fill in the folder it creates, `readers/<id>/`:
 |---|---|
 | `profile.md` | Question 4, in their words. Do not rewrite it |
 | `sources.json` | `friends` from question 6; `publications` (name and URL) and `signal_handles` from question 5; the round-ups among them also go in `roundups` |
-| `reader.json` | Section titles and notes, if they want different ones; `review` (`"auto"` once their paper is private); `blind_spots` for things only they would miss |
+| `reader.json` | Section titles and notes, if they want different ones; `review` (`"auto"` once their paper is private); `blind_spots` for things only they would miss; `place` from question 7 (name, the city centre's latitude and longitude, IANA time zone), or leave it `null` |
 | `notes.md` | Empty at first. Their feedback goes here, newest first, in their words |
 
 ```bash

@@ -277,5 +277,92 @@
   "requests_failed": [],
   "model": null,
   "cost_usd": null
+ },
+ "weather": {
+  "place": "Tartu",
+  "days": [
+   {
+    "date": "2026-11-20",
+    "state": "rain",
+    "temp_min": 1.2,
+    "temp_max": 5.9,
+    "precipitation_mm": 3.3,
+    "sunshine_hours": 0.0,
+    "sunrise": "08:12",
+    "sunset": "15:44"
+   },
+   {
+    "date": "2026-11-21",
+    "state": "rain",
+    "temp_min": 1.1,
+    "temp_max": 2.8,
+    "precipitation_mm": 2.1,
+    "sunshine_hours": 0.5,
+    "sunrise": "08:14",
+    "sunset": "15:42"
+   },
+   {
+    "date": "2026-11-22",
+    "state": "rain",
+    "temp_min": 0.8,
+    "temp_max": 2.4,
+    "precipitation_mm": 3.5,
+    "sunshine_hours": 0.0,
+    "sunrise": "08:16",
+    "sunset": "15:40"
+   },
+   {
+    "date": "2026-11-23",
+    "state": "rain",
+    "temp_min": 0.7,
+    "temp_max": 1.9,
+    "precipitation_mm": 3.5,
+    "sunshine_hours": 0.0,
+    "sunrise": "08:19",
+    "sunset": "15:39"
+   },
+   {
+    "date": "2026-11-24",
+    "state": "rain",
+    "temp_min": 0.9,
+    "temp_max": 2.5,
+    "precipitation_mm": 2.9,
+    "sunshine_hours": 0.0,
+    "sunrise": "08:21",
+    "sunset": "15:37"
+   },
+   {
+    "date": "2026-11-25",
+    "state": "cloudy",
+    "temp_min": -0.4,
+    "temp_max": 1.6,
+    "precipitation_mm": 0.0,
+    "sunshine_hours": 0.2,
+    "sunrise": "08:23",
+    "sunset": "15:36"
+   },
+   {
+    "date": "2026-11-26",
+    "state": "clear",
+    "temp_min": -3.3,
+    "temp_max": 1.3,
+    "precipitation_mm": 0.2,
+    "sunshine_hours": 5.0,
+    "sunrise": "08:25",
+    "sunset": "15:34"
+   },
+   {
+    "date": "2026-11-27",
+    "state": "clear",
+    "temp_min": -4.1,
+    "temp_max": -0.2,
+    "precipitation_mm": 0.0,
+    "sunshine_hours": 5.4,
+    "sunrise": "08:27",
+    "sunset": "15:33"
+   }
+  ],
+  "dominant": "rain",
+  "source": "open-meteo"
  }
 }

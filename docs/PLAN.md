@@ -201,7 +201,7 @@ Template requirements:
 - Semantic HTML: one `h1` per page, `<main>`, `<article>` per item, skip link, `lang="en"`.
 - `<meta>` description, canonical URL, Open Graph tags per edition.
 - Content Security Policy via `<meta http-equiv>` (GitHub Pages cannot set headers): `default-src 'self'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'self' https://formspree.io`.
-- Zero JavaScript in v1.
+- Zero JavaScript in v1. (Since proposal 0004 there is one small script, `static/sun.js`, which picks the day or night edition by the sun; pages work without it. See [DESIGN.md](DESIGN.md).)
 
 #### Reading room (`timeleaf capture`, `timeleaf build --private`)
 Full texts and pictures of an edition's pieces, captured into `readers/<id>/library/<date>/` and rendered at `/read/<date>/<n>/` by the private build only. Git-ignored and never deployed while the repository is public. See [ADR 0005](adr/0005-private-reading-room.md) and the runbook's "Reading room".

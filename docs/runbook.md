@@ -38,6 +38,8 @@ To skip a week, close the PR without merging.
 | Pass on the reader's feedback | Add it at the top of `readers/<id>/notes.md`, dated, in their words. The editor reads it every week |
 | Change who the reader is or what they want | Edit `readers/<id>/profile.md` |
 | Change a paper's name, sections or cost cap | Edit `readers/<id>/reader.json` |
+| Set or change a reader's city | Edit `place` in `readers/<id>/reader.json` (name, latitude, longitude, IANA time zone); see *Weather and the sun* |
+| Add the weather to an edition that has none | `uv run timeleaf weather [--reader <id>] [readers/<id>/editions/DATE.json]`, then commit the edition file |
 | Change the editor's instructions for everyone | Edit `src/timeleaf/edit/prompt.md` in a PR; see *Changing the prompt* |
 | Hide the site from search engines | Set `"indexable": false` in `config/site.json` |
 | Turn on the feedback form | Create a Formspree form, set `"feedback_form_action": "https://formspree.io/f/<id>"` in `config/site.json` |
@@ -114,13 +116,27 @@ uv run timeleaf serve -d _private                   # look at it locally
 - **In the weekly workflow** `capture` runs in its own job (`capture`, after the edition job) with read-only permissions and no git credentials, with `continue-on-error`, only to prove it works. Nothing is uploaded, committed or deployed. The hosting change (Cloudflare Pages + Access) will store the library privately, remove the `.gitignore` line and deploy `build --private`.
 - **A writer asks to be left out.** Delete their `<n>.json` and `<n>-*.webp` from the library and rebuild; the edition then links to the original.
 
+## Weather and the sun
+
+Each edition shows the week's sky over the reader's city behind its skyline, says it in one line under the masthead, and takes its paper tint from it ([DESIGN.md](DESIGN.md)). The city is `place` in the reader's `reader.json`.
+
+```bash
+uv run timeleaf weather [--reader <id>] [readers/<id>/editions/DATE.json]   # default: the latest edition
+```
+
+- **What it does.** One request to Open-Meteo's forecast API for the edition's day and the seven before it, in the place's time zone. Each day becomes one of four states (clear, cloudy, rain, snow) and is stored in the edition file under `weather`, with temperatures, precipitation, sunshine hours, sunrise and sunset. `timeleaf edit` does the same for every new edition of a reader who has a `place`.
+- **It never blocks an edition.** If the request fails for any reason, the command says so, exits 0 and leaves the file alone; `edit` writes the edition without weather. Such an edition has the neutral (cloudy) tint, no sky strips, no dateline line and no sunset line. Run `timeleaf weather` later to add them; it reaches about 90 days back.
+- **The build needs no network.** Everything drawn or said about the weather comes from the edition file, so old editions keep their sky and rebuild identically.
+- **Credit.** The data is CC BY 4.0: the colophon and the about page link "Weather data by Open-Meteo.com". Keep that link wherever the weather is shown.
+- **Day and night.** `static/sun.js`, the site's only script, sets the day or night edition from the sun's position over `place` (rounded to two decimals in the page). A reader without a `place` gets no script, and their pages follow the device's light or dark setting. If you change the script, `tests/test_skyline.py` checks its maths with `node` (the tests are skipped where `node` is missing).
+
 ## Changing what an edition "cannot see"
 
 The paragraph is written by code. Sources Timeleaf knows about are in the registry in `src/timeleaf/blind.py`: when one becomes readable (X, the EA Forum), change its entry there. Things only one reader would miss go in `blind_spots` in their `reader.json`. Published editions keep the paragraph they were published with.
 
 ## Changing templates or styles
 
-Run `UPDATE_GOLDEN=1 uv run pytest` and review the diff of `tests/golden/` in the PR: it shows exactly what readers will see change. `edition-2026-11-27.html` is the public paper; `read-2026-11-27-1.html` is a reading-room page built from an invented capture. Reading-room styles live in `static/read.css`, which only the private build ships, so changing them never changes the public pages.
+Run `UPDATE_GOLDEN=1 uv run pytest` and review the diff of `tests/golden/` in the PR: it shows exactly what readers will see change. `edition-2026-11-27.html` is the public paper; `read-2026-11-27-1.html` is a reading-room page built from an invented capture. Reading-room styles live in `static/read.css`, which only the private build ships, so changing them never changes the public pages. Pages may not carry inline styles or inline scripts (the Content-Security-Policy is `style-src 'self'; script-src 'self'`): the skyline's SVG takes its colours from classes in `style.css`. Changing a colour token means re-checking `test_every_tint_and_the_night_edition_meet_wcag` and the tables in [DESIGN.md](DESIGN.md).
 
 ## Changing the data model
 
