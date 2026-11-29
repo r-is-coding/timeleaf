@@ -10,7 +10,7 @@
 {% block main %}
 {% set i = x.item %}
 <nav class="strip" aria-label="Where you are in this edition">
-  <a href="{{ edition_path(e) }}#index" aria-label="Back to the index. Piece {{ x.n }} of {{ c.count }}.">{{ strip }}</a>
+  <a href="{{ edition_path(e) }}#index">Index</a>
   <p class="where">{{ s.title }} · {{ x.n }} of {{ c.count }}{% if x.mins %} · {{ x.mins }} min{% endif %}</p>
 </nav>
 <article class="reading">

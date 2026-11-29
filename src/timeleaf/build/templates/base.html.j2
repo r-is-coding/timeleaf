@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="{{ site.language }}" class="tint-{{ tint }}"{% if place %} data-lat="{{ '%.2f' | format(place.latitude) }}" data-lon="{{ '%.2f' | format(place.longitude) }}"{% endif %}>
+<html lang="{{ site.language }}"{% if place %} data-lat="{{ '%.2f' | format(place.latitude) }}" data-lon="{{ '%.2f' | format(place.longitude) }}"{% endif %}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -28,8 +28,8 @@
 <link rel="stylesheet" href="/static/read.css?v={{ rv }}">
 {% endif %}
 {% if place %}
-{# The one script (docs/DESIGN.md, "The sun"): it blocks rendering on purpose, so the page is never
-   first painted in the wrong edition. #}
+{# The one script (docs/DESIGN.md, "The sky"): it blocks rendering on purpose, so the page is never
+   first painted in the wrong edition or on the wrong paper. #}
 <script src="/static/sun.js?v={{ sv }}"></script>
 {% endif %}
 </head>

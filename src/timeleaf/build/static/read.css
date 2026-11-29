@@ -4,14 +4,10 @@
 /* Links that stay inside the paper carry no "leaves the paper" arrow. */
 .hl a.in::after{content:none}
 
-/* The strip above the article: the whole skyline, small, with this piece in the accent. It sits above
-   the text, never behind or beside it, and does not follow the reader down the page. */
-.strip{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;padding:var(--s1) 0 10px;border-bottom:2px solid var(--ink)}
-.strip a{display:flex;align-items:flex-end;min-height:44px;min-width:44px;max-width:62%}
-.strip-sky{display:block;max-width:100%;height:auto}
-.strip-sky .done{fill:var(--ink)}
-.strip-sky .here{fill:var(--accent)}
-.strip-sky .todo{fill:var(--faint)}
+/* Above the article: the way back to the index, and where this piece is in the edition, in words. */
+.strip{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:var(--s1) 0;border-bottom:2px solid var(--ink)}
+.strip a{display:inline-flex;align-items:center;min-height:44px;min-width:44px;font-family:var(--display);font-weight:600;font-size:.875rem;letter-spacing:.08em;text-transform:uppercase;text-decoration:none}
+.strip a:hover{text-decoration:underline;text-decoration-thickness:2px}
 .where{font-size:.875rem;line-height:1.4;color:var(--muted);text-align:right;font-variant-numeric:lining-nums}
 
 /* The article's head: beat, title, who wrote it, why it is here. */

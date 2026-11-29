@@ -21,8 +21,6 @@ from markupsafe import Markup, escape
 from pydantic import BaseModel, ConfigDict
 
 from timeleaf import sky
-from timeleaf.build import skyline
-from timeleaf.build.skyline import Spire
 from timeleaf.capture import load_captures
 from timeleaf.capture.sanitise import clean_local
 from timeleaf.models import Capture, Edition, Item, Place, Section
@@ -86,12 +84,12 @@ class Entry:
     n: int  # 1-based position in the edition, for "4 of 17"
     anchor: str  # element id the front-page index jumps to
     mins: int | None  # reading time of the piece; None when unknown (never estimated from our summary)
-    words: int  # the piece's length: what its spire shows
+    words: int  # the piece's length
 
 
 @dataclass(frozen=True)
 class Contents:
-    """Every non-empty section with its numbered items, the skyline, and the edition's size."""
+    """Every non-empty section with its numbered items, and the edition's size."""
 
     sections: list[tuple[Section, list[Entry]]]
     count: int
@@ -116,15 +114,6 @@ class Contents:
     def lead_section(self) -> Section | None:
         return self.sections[0][0] if self.sections else None
 
-    @property
-    def spires(self) -> list[Spire]:
-        """The skyline: one spire per piece in reading order, grouped by section."""
-        return [
-            Spire(x.n, x.words, x.mins, x.item.title, g)
-            for g, (_, xs) in enumerate(self.sections)
-            for x in xs
-        ]
-
     def after(self, n: int) -> tuple[int, int]:
         """How many pieces come after piece ``n``, and the minutes it takes to read them."""
         rest = [x for x in self.entries if x.n > n]
@@ -146,7 +135,7 @@ def length(i: Item, cap: Capture | None = None) -> tuple[int, int | None]:
     1. The captured text, counted (private build). A paid piece's capture is only its free part, so
        it comes after the next one.
     2. The reading time the source gave, at 230 words a minute.
-    3. Our own summary's word count, so the piece still has a (short) spire. No reading time is
+    3. Our own summary's word count, so the piece still has a (short) length. No reading time is
        claimed then: a time is never estimated from a summary.
     """
     full = cap is not None and cap.status == "ok" and cap.words > 0
@@ -304,7 +293,6 @@ def _write_reading_room(
     """
     section_of = {x.n: s for s, xs in c.sections for x in xs}
     linked = [x for x in c.entries if x.item.url]
-    spires = c.spires
     captured: dict[int, str] = {}
     for k, x in enumerate(linked):
         cap = caps.get(x.n)
@@ -333,12 +321,10 @@ def _write_reading_room(
             host=_host(x.item.url or ""),
             prev=linked[k - 1] if k > 0 else None,
             next=linked[k + 1] if k + 1 < len(linked) else None,
-            strip=skyline.strip(spires, x.n),
             left=left,
             left_mins=left_mins,
             read_path=read_path,
             canonical=None,
-            tint=sky.tint(e.weather),
         )
         if ok:
             captured[x.n] = path
@@ -346,21 +332,13 @@ def _write_reading_room(
 
 
 def _cover(e: Edition, c: Contents, read: dict[int, str]) -> dict[str, object]:
-    """Everything the edition page shows that is worked out from lengths and weather."""
-    spires = c.spires
-    hrefs = {x.n: read.get(x.n, f"#{x.anchor}") for x in c.entries}
-    links = skyline.cover_links(spires, e.weather, hrefs) if spires else None
+    """Everything the edition page shows that is worked out from lengths and the stored weather."""
     return {
         "c": c,
-        "tint": sky.tint(e.weather),
-        "dateline": sky.dateline(e.weather) if e.weather else None,
         "sunset": sky.sunset_line(e.weather, e.date) if e.weather else None,
-        "sky_picture": skyline.cover_picture(spires, e.weather, alone=links is None) if spires else None,
-        "sky_links": links,
         "size_line": size_line(c),
         "here_line": here_line(c),
-        "spire": {x.n: skyline.row_spire(spires, x.n) for x in c.entries},
-        "hrefs": hrefs,
+        "hrefs": {x.n: read.get(x.n, f"#{x.anchor}") for x in c.entries},
     }
 
 
@@ -427,7 +405,6 @@ def build(
         "edition_path": edition_path,
         "private": private,
         "place": place,
-        "tint": sky.tint(latest.weather),  # pages that are not about one edition wear the latest one's
     }
     if private:
         common["rv"] = _version(READ_CSS)

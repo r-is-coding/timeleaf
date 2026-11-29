@@ -30,7 +30,7 @@ It started with one reader. They work in AI safety advocacy and have left social
 ### Design values
 
 13. **Usable first.** Easy to read on a phone at 7 a.m. and on a laptop at night: large text, short lines, obvious navigation, fast, works without JavaScript, accessible. When striking and usable conflict, usable wins.
-14. **Simple.** Few elements, and each one earns its place. No chrome, no badges, nothing that moves unless the reader moves it. There is one exception: the day and night editions follow the real sun over the reader's city, because the thing that moves is the sun. It is done by the site's only script, and the paper works without it.
+14. **Simple.** Few elements, and each one earns its place. No chrome, no badges, nothing that moves unless the reader moves it. There is one exception: the day and night editions, and the colour of the paper, follow the real sky over the reader's city, because the thing that moves is the sky. It is read once, when a page opens; nothing changes while you read. It is done by the site's only script, and the paper works without it.
 15. **Striking and its own.** Recognisable from a single screenshot. **The special element is made of real information, never decoration:** each piece is drawn as tall as it is long, under the real sky of the reader's city that week. It borrows the newspaper's *rituals*: masthead, dateline, sections, a lead story, an end. It does not imitate the newspaper's *material*: paper textures, cramped columns on a phone, tiny print.
 
 ## User stories

@@ -63,7 +63,7 @@ People whose writing you never want to miss, whatever it is about. Everything th
 
 ### 7. Your city (optional)
 
-Your paper shows the week's weather over your city behind its skyline, and switches to its night edition when the sun sets there. A city is enough: no address. Its name and rough position are part of your paper's pages. Leave this out and your paper has no sky and follows your device's light or dark setting.
+Your paper takes its colour from the sky over your city, and switches to its night edition when the sun sets there. A city is enough: no address. Its name and rough position are part of your paper's pages. Leave this out and your paper is plain and follows your device's light or dark setting.
 
 ## What happens next
 

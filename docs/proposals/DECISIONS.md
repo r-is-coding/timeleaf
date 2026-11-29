@@ -68,6 +68,22 @@ Consequences:
 2. **Value 11's "a no is a no" is read per network, not per attempt:** a refusal aimed at a hosting provider's address range is not a refusal of Timeleaf. A 403 or 429 to the relay itself is still a no, and capture still never pretends to be a browser.
 3. **The weekly candidate fetch gets its own proposal (0007).** People's profiles, likes and restacks can be reached only from a home connection. Until 0007, editions are drafted on the owner's PC and automatic weekly publishing waits.
 
+## Round 4: proposal 0008 (owner, 2026-11-29)
+
+| # | Question | Answer |
+|---|---|---|
+| Q23 | Plain page, coloured by the sky, no spires or strips? | **Yes** |
+| Q24 | How much sky in the paper? | **"Clear to see"**, the strongest of the three in the mock-up |
+| Q25 | A thin strip of pure sky colour along the top? | Yes |
+| Q26 | A one-line weather sentence? | Yes, **about the present only**; the sentence about the week goes |
+| Q27 | Where "now" comes from | Live, through the site's own function (not answered in words; taken from "only about present") |
+
+Consequences:
+
+1. **0008 replaces Skyline (0004).** The spires, the week's sky strips and the four weekly tints are removed. Day and night by the sun stay.
+2. **An edition no longer keeps its week's sky.** Every page shows the sky of the moment it is opened. The weather stored in old edition files is no longer drawn.
+3. **Value 14's exception** is reworded from the sun to the sky: colour and weather line are set once when a page opens.
+
 ## What needs the owner
 
 - The three Cloudflare steps in proposal 0005 (Account ID, API token, Zero Trust), the three `gh secret set` commands (the third, `READER_EMAILS`, is the login email).
