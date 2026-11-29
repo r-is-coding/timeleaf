@@ -83,6 +83,9 @@ The private deploy can be re-enabled now, in parallel with this change: it alrea
 
 - **Fallback (2026-11-29):** "if u cant get something on the website its ok to use link as fallback." So a piece that cannot be brought inside, by any route, keeps its summary and a link to the original, and this is not a failure. It also makes option B (the home-PC runner) less needed: it would only be worth setting up if many pieces fall back every week.
 
+- **Q18 (2026-11-29):** Yes, option A (feeds); B only if many pieces fall back every week.
+- **Q20 (2026-11-29):** Yes, the private deploy on `pages.dev` is switched back on now.
+
 ## Questions for the owner
 
 - **Q18.** Option A (feeds), keeping B as a fallback only if A falls short?
