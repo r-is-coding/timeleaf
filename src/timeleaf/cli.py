@@ -417,6 +417,8 @@ def capture(
             typer.echo(f"item {c.n}: ok via {c.via}, {c.words} words, {len(c.images)} picture(s){extra}")
         else:
             typer.echo(f"item {c.n}: failed ({c.reason})")
+    if feeds.summary():
+        typer.echo(feeds.summary())
     ok = sum(c.status == "ok" for c in caps)
     typer.echo(f"Captured {ok} of {len(caps)} item(s) of edition {e.number} into {folder}")
     if caps and not ok:
