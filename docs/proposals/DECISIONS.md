@@ -53,6 +53,21 @@ Consequences:
 3. **One small script, as an enhancement.** A static page cannot know the time, so following the sun needs JavaScript. One small script, served from the site itself, works out whether the sun is above the horizon at the reader's city and sets the day or night edition. With scripts off, the page follows the device's light or dark setting, as before. The Content-Security-Policy changes from `script-src 'none'` to `script-src 'self'`. PRINCIPLES value 13 keeps "works without JavaScript"; value 14's "nothing that moves unless the reader moves it" gains this one exception, because the thing that moves is the sun.
 4. **Automatic publishing** (Q8) switches on once the site is behind the login; until the switch-over, editions still arrive as pull requests.
 
+## Round 3: proposal 0006 (owner, 2026-11-29)
+
+| # | Question | Answer |
+|---|---|---|
+| — | A piece that cannot be brought inside | **Links out**, and that is not a failure |
+| Q20 | Private deploy on `pages.dev` back on? | Yes |
+| Q21 | Substack feeds: relay on Cloudflare or the owner's PC? | **Cloudflare** |
+| Q22 | Is asking from Cloudflare, after GitHub's addresses were refused, within value 11? | **Yes** |
+
+Consequences:
+
+1. **0006 is accepted as reviewed.** GitHub's runners are refused by everything under `substack.com` (403 on 11 of 12), so capture reads a publication's feed, through a small locked relay on Cloudflare when asked from GitHub.
+2. **Value 11's "a no is a no" is read per network, not per attempt:** a refusal aimed at a hosting provider's address range is not a refusal of Timeleaf. A 403 or 429 to the relay itself is still a no, and capture still never pretends to be a browser.
+3. **The weekly candidate fetch gets its own proposal (0007).** People's profiles, likes and restacks can be reached only from a home connection. Until 0007, editions are drafted on the owner's PC and automatic weekly publishing waits.
+
 ## What needs the owner
 
 - The three Cloudflare steps in proposal 0005 (Account ID, API token, Zero Trust), the three `gh secret set` commands (the third, `READER_EMAILS`, is the login email).

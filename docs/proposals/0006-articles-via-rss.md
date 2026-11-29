@@ -1,6 +1,6 @@
 # Proposal 0006 — Read Substack pieces from their RSS feeds, through Cloudflare, then finish going private
 
-**Status:** Reviewed 2026-11-29 (Claude Fable 5.2), **changed by the review**; waits for the owner's answers to Q21 and Q22
+**Status:** Accepted 2026-11-29 (reviewed and changed by Claude Fable 5.2; the owner chose A′, the relay on Cloudflare, and answered Q22 with yes)
 **Carries out:** [proposal 0005](0005-private-hosting.md) (the owner confirmed "go private" again on 2026-11-29) · **Needs:** ADR 0005 (reading room), ADR 0006 (Cloudflare + Access), both merged
 
 ## Review: what changed and why
@@ -98,9 +98,9 @@ ADR 0005 says capture announces itself honestly and never retries a 403 as a bro
 - **Fallback (2026-11-29):** "if u cant get something on the website its ok to use link as fallback." A piece that cannot be brought inside keeps its summary and a link to the original, and this is not a failure.
 - **Q18 (2026-11-29):** Yes to feeds. *Given on the first draft's evidence; asked again as Q21.*
 - **Q20 (2026-11-29):** Yes; the private deploy on `pages.dev` is switched back on.
+- **Q21 (2026-11-29):** Cloudflare (A′, the relay).
+- **Q22 (2026-11-29):** Yes: asking for a public feed from Cloudflare after GitHub's addresses were refused is within value 11.
 
 ## Questions for the owner
 
-- **Q21.** GitHub cannot read Substack's feeds after all. Fetch them through a small relay on Cloudflare (A′, recommended), or on your PC (B)?
-- **Q22.** Are you comfortable that asking for a public feed from Cloudflare, after GitHub's addresses were refused, respects the writers and Substack (the reasoning is above)? If not, the answer to Q21 is B.
 - **For 0007, not blocking this:** do you want friends' likes and restacks in the paper enough to run the weekly fetch on your PC? They cannot be fetched from anywhere else.
