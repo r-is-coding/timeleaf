@@ -565,8 +565,10 @@ def test_verify_passes_when_every_address_shows_the_login(capsys: pytest.Capture
     assert site.seen == [
         "timeleaf.pages.dev/",
         "timeleaf.pages.dev/read/2026-11-27/1/",
+        "timeleaf.pages.dev/sky.json",
         "abc123.timeleaf.pages.dev/",
         "abc123.timeleaf.pages.dev/read/2026-11-27/1/",
+        "abc123.timeleaf.pages.dev/sky.json",
     ]
     out = capsys.readouterr().out
     assert "locked: timeleaf.pages.dev, abc123.timeleaf.pages.dev" in out
@@ -582,6 +584,7 @@ def test_verify_fails_on_a_200_and_does_not_ask_again(capsys: pytest.CaptureFixt
     assert problems == [
         "timeleaf.ee/: HTTP 200: served without a login",
         "timeleaf.ee/read/2026-11-27/1/: HTTP 200: served without a login",
+        "timeleaf.ee/sky.json: HTTP 200: served without a login",
     ]
     assert slept == [], "content without a login is a failure at once, not something to wait out"
     assert site.seen.count("timeleaf.ee/") == 1
@@ -793,8 +796,10 @@ def test_verify_deployment_checks_the_newest_deployments_own_address(
     assert fake.visited == [
         "timeleaf.pages.dev/",
         "timeleaf.pages.dev/read/2026-11-27/1/",
+        "timeleaf.pages.dev/sky.json",
         "new00002.timeleaf.pages.dev/",
         "new00002.timeleaf.pages.dev/read/2026-11-27/1/",
+        "new00002.timeleaf.pages.dev/sky.json",
     ]
     assert len(fake.deployments) == 3
     assert "locked: timeleaf.pages.dev, new00002.timeleaf.pages.dev" in capsys.readouterr().out

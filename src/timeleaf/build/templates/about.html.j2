@@ -41,7 +41,7 @@
 {% endif %}
 <h2>The sky</h2>
 {% if place %}
-<p>The paper takes a little of the colour the sky has over {{ place.name }} at the moment you open a page: blue at a clear noon, rose at sunset, dark at night. It is worked out from where the sun is. The text keeps the same strong contrast under every sky.</p>
+<p>The paper takes a little of the colour the sky has over {{ place.name }} at the moment you open a page: blue at a clear noon, rose at sunset, dark at night. It is worked out from where the sun is{% if private %} and from the weather there now, which this site asks <a href="https://open-meteo.com/">Open-Meteo.com</a> for at most every 15 minutes; your browser only talks to this site{% endif %}. The text keeps the same strong contrast under every sky.</p>
 {% else %}
 <p>The paper is plain, and follows your device's light or dark setting.</p>
 {% endif %}

@@ -1,7 +1,9 @@
 /* Timeleaf: the day or night edition, and the colour of the paper, by the real sky over the reader's
    city (docs/DESIGN.md, "The sky"). The only script on the site. It reads two numbers from
    <html data-lat data-lon>, works out where the sun is right now, sets data-theme, and mixes a share of
-   the sky's colour into the paper. It stores nothing, requests nothing and runs once.
+   the sky's colour into the paper. On the private paper (<html data-sky>) it then asks the site's own
+   /sky.json, once, for the weather now: the colour greys for cloud, rain, snow or fog, and one line
+   says what the sky is doing. It stores nothing and asks no other site.
    Without it the page is on neutral paper and follows the device's light or dark setting. */
 (function (root) {
   "use strict";
@@ -141,19 +143,47 @@
       skyColour: skyColour, palette: palette, contrast: contrast, EDITIONS: EDITIONS
     };
   }
+  /* "Tartu · overcast, 2 °C", from /sky.json's answer; null when it is not usable. */
+  function nowLine(w) {
+    if (!w || typeof w.place !== "string" || typeof w.words !== "string" || !isFinite(w.temp)) return null;
+    var t = Math.round(w.temp);
+    return w.place + " \u00b7 " + w.words + ", " + (t < 0 ? "\u2212" + -t : t) + "\u00a0\u00b0C";
+  }
+
+  function wear(el, p) {
+    el.setAttribute("data-theme", p.theme);
+    if (el.style && el.style.setProperty) {
+      el.style.setProperty("--sky", p.sky);
+      el.style.setProperty("--paper", p.paper);
+      el.style.setProperty("--wash", p.wash);
+      el.style.setProperty("--muted", p.muted);
+      el.style.setProperty("--rule", p.rule);
+    }
+  }
+
+  if (typeof module === "object" && module.exports) {
+    module.exports.nowLine = nowLine;
+  }
   if (root && root.document) {
-    var el = root.document.documentElement;
+    var doc = root.document, el = doc.documentElement;
     var lat = parseFloat(el.getAttribute("data-lat"));
     var lon = parseFloat(el.getAttribute("data-lon"));
     if (isFinite(lat) && isFinite(lon)) {
-      var p = palette(sunElevation(lat, lon, Date.now()));
-      el.setAttribute("data-theme", p.theme);
-      if (el.style && el.style.setProperty) {
-        el.style.setProperty("--sky", p.sky);
-        el.style.setProperty("--paper", p.paper);
-        el.style.setProperty("--wash", p.wash);
-        el.style.setProperty("--muted", p.muted);
-        el.style.setProperty("--rule", p.rule);
+      var elev = sunElevation(lat, lon, Date.now());
+      wear(el, palette(elev));
+      if (el.getAttribute("data-sky") === "/sky.json" && root.fetch) {
+        root.fetch("/sky.json", { credentials: "same-origin" })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (w) {
+            if (!w || !isFinite(w.cloud)) return;
+            wear(el, palette(elev, { cloud: w.cloud, kind: w.kind }));
+            var line = nowLine(w), spots = doc.querySelectorAll(".now"), i;
+            for (i = 0; line && i < spots.length; i++) {
+              spots[i].textContent = line;
+              spots[i].hidden = false;
+            }
+          })
+          .catch(function () {});
       }
     }
   }
