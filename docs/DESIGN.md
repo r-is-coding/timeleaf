@@ -1,6 +1,6 @@
 # Design: plain paper, live sky
 
-**Status:** Steps 1 and 2 of proposal [0008](proposals/0008-plain-paper-live-sky.md) implemented 2026-11-29 (decisions in [DECISIONS.md](proposals/DECISIONS.md), round 4): the drawings are gone and the paper follows the sun. Step 3, the live weather, waits for the site's own function on Cloudflare. Replaces "Skyline" (proposal 0004), keeping its type and its usability rules.
+**Status:** Proposal [0008](proposals/0008-plain-paper-live-sky.md) implemented 2026-11-30 (decisions in [DECISIONS.md](proposals/DECISIONS.md), round 4): the drawings are gone, the paper follows the sun, and on the private paper the live weather greys it and is told in one line. Replaces "Skyline" (proposal 0004), keeping its type and its usability rules.
 **Serves:** design values 13–15 and US-1, US-2, US-11, US-12 in [PRINCIPLES.md](PRINCIPLES.md)
 **Research:** [design/research-2026-11.md](design/research-2026-11.md)
 **Lives in:** `src/timeleaf/build/render.py` (lengths and sizes), `src/timeleaf/sky.py` (the sunset line), `src/timeleaf/build/templates/`, `src/timeleaf/build/static/` (`style.css`, `read.css`, `sun.js`), `src/timeleaf/fetch/weather.py`
@@ -28,7 +28,9 @@ Lengths are real: counted from the captured text where there is one, else the re
 3. sets `data-theme="dark"` when the sun is more than 0.833° below the horizon (sunrise and sunset by the standard definition), else `"light"`;
 4. works out the colour of the sky (`skyColour`) and sets five colours on `<html>`: `--sky`, `--paper`, `--wash`, `--muted`, `--rule`.
 
-It runs once, stores nothing and requests nothing.
+5. on the private paper only (`<html data-sky="/sky.json">`), asks the site's own `/sky.json` once; when the answer comes, it works out the palette again with the weather and fills the masthead's line (`.now`), "Tartu · overcast, 2 °C".
+
+It stores nothing and asks no other site. On the public paper it makes no request at all.
 
 **The colour of the sky** is the clear-sky colour for the sun's height, between ten fixed points:
 
@@ -36,7 +38,7 @@ It runs once, stores nothing and requests nothing.
 |---|---|---|---|---|---|---|---|---|---|---|
 | Sky | `#090d1c` | `#0e142c` | `#202a52` | `#4e4a78` | `#b08ca0` | `#e2b8a0` | `#bacee4` | `#8cb8e4` | `#629ee0` | `#5092de` |
 
-and then, when the weather is known, pulled toward grey: by cloud cover (toward `#c4c9ce` by day, `#22252c` by night), and further by rain (`#808a93` / `#181b21`), snow (`#e4e8ec` / `#3a3e48`) or fog (`#d0d2d0` / `#2e3034`). **Until step 3 the weather is not known to the page, so the sky is the clear one for that hour.**
+and then, when the weather is known, pulled toward grey: by cloud cover (toward `#c4c9ce` by day, `#22252c` by night), and further by rain (`#808a93` / `#181b21`), snow (`#e4e8ec` / `#3a3e48`) or fog (`#d0d2d0` / `#2e3034`). On the public paper, and until `/sky.json` answers, the sky is the clear one for that hour; the paper then shifts once to the weather's colour, a moment after the page appears.
 
 **The paper** is the edition's own paper mixed with a share of that colour: 20% by day, 32% at night ("clear to see", the owner's choice, Q24). The share is lowered for any sky where it would bring the text under 7.5:1 or the accent under 4.6:1. `--muted` is then the lightest ink that still reads at 7.1:1 on that paper, `--rule` and `--wash` are the paper moved a little toward the ink.
 
@@ -49,7 +51,9 @@ and then, when the weather is known, pulled toward grey: by cloud cover (toward 
 
 This is the one exception to value 14's "nothing that moves unless the reader moves it": the thing that moves is the sky. It is read once, when the page opens.
 
-**The weather in words.** The owner wants one line about the present weather ("Tartu · overcast, 2 °C", Q26). It arrives with step 3, written by the script from the same live numbers as the colour. The sentence about the week ("grey and wet until Tuesday…") is gone.
+**The weather in words.** One line about the present (Q26), under the paper's name: "Tartu · overcast, 2 °C". The words come from the WMO weather code and cloud cover: clear, some cloud, overcast, fog, drizzle, rain, snow, thunder. Without an answer from `/sky.json` the line stays hidden. The sentence about the week is gone.
+
+**`/sky.json`.** `timeleaf build --private` writes `_private/_worker.js` from `build/sky_worker.js` with the reader's place in it. Every request except `/sky.json` goes to the site's files unchanged. `/sky.json` asks Open-Meteo for the current temperature, cloud cover and weather code at that one place (the page cannot choose another), keeps the answer for 15 minutes in Cloudflare's cache, and returns `{place, cloud, kind, words, temp}`, or 503. Cloudflare Access stands in front of it like every other address, and the deploy's outside check asks `/sky.json` too.
 
 **What is left of the stored weather.** Each edition file still holds its week's weather (fetched from Open-Meteo when it was made). Only one thing is shown from it: "Sunset in Tartu that day: 15:33" at the end of the edition, with the credit "Weather data by Open-Meteo.com" in the colophon (CC BY 4.0 requires it wherever the data is shown).
 
@@ -142,7 +146,7 @@ These are not negotiable. When a design idea breaks one, the idea goes.
 - **Drawings of any kind.** The skyline of proposal 0004 (a spire per piece, the week's weather as strips, hairlines and dots) read as a bar chart. Words say the same.
 - **Anything sticky.** The line above an article stays at the top of the page; it never covers or follows the text.
 - **A camera.** The literal sky from a webcam was considered and left out: at night it sees street lamps, every reader's city would need one, and nobody would notice when it broke.
-- **Asking a weather service from the browser.** The live weather (step 3) will come through the site's own address, so the browser still contacts nothing else.
+- **Asking a weather service from the browser.** The live weather comes through the site's own address, so the browser still contacts nothing else.
 - **Storing what was read.** Read marks are the browser's own; Timeleaf never learns them, so they do not follow a reader from phone to laptop.
 - **A typeface change.** Fraunces and Source Serif 4 stay (decision Q13); only the masthead shrank.
 - **An edition's own week.** Every page shows the sky of the moment it is opened, old editions too.
@@ -153,6 +157,6 @@ These are not negotiable. When a design idea breaks one, the idea goes.
 - Editions that need latin-ext characters download an extra 59 KB Fraunces subset and would pass the 150 KB target.
 - The script decides once, when a page loads. A page left open across sunset changes edition, and colour, at the next page load.
 - At sunset the page turns from a light paper tinted rose to a dark one tinted plum: one step, not a fade.
-- Until step 3 a grey, wet noon gets the paper of a clear one.
+- On the public paper (and for a moment on the private one) a grey, wet noon gets the paper of a clear one.
 - In the public build, index rows jump to the piece's summary on the same page, so a "read" mark there means "visited on this page", not "read at its source".
 - The screenshots in `docs/design/screens/` still show the previous design until they are retaken.

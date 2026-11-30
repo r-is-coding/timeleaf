@@ -30,6 +30,9 @@
 {% set lead = c.lead %}
 <header class="mast">
   <h1>{{ site.publication }}</h1>
+  {% if private and place %}
+  <p class="now" hidden></p>
+  {% endif %}
   <p class="issue">No. {{ e.number }} · <span class="wide">{{ e.date.strftime("%A") }} </span>{{ e.date | longdate }}</p>
 </header>
 <div class="front">
@@ -102,8 +105,8 @@
   {% if e.colophon.model %}
   <div><h2>How it was made</h2><p>Drafted by {{ e.colophon.model }}{% if e.colophon.cost_usd is not none %} for ${{ '%.2f' | format(e.colophon.cost_usd) }}{% endif %}, then read and approved by a person.</p></div>
   {% endif %}
-  {% if e.weather %}
-  <div><h2>The sunset</h2><p>Sunset time for {{ e.weather.place }}: <a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a></p></div>
+  {% if e.weather or (private and place) %}
+  <div><h2>The sky</h2><p>{% if private and place %}The weather now{% if e.weather %} and the sunset time{% endif %}{% else %}The sunset time{% endif %}{% if e.weather %} for {{ e.weather.place }}{% endif %}: <a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a></p></div>
   {% endif %}
 </div>
 <nav class="pager" aria-label="Editions">

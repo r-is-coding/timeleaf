@@ -158,8 +158,10 @@ def test_sun_script_is_the_only_script_and_is_wired_by_place(
 def test_sun_script_is_small_and_self_contained() -> None:
     js = SUN_JS
     assert len(gzip.compress(js.encode(), 9)) < 3500
+    # One request, to the site's own /sky.json, and only on a page that asks for it (data-sky).
+    assert js.count("fetch(") == 1 and 'root.fetch("/sky.json"' in js
+    assert 'el.getAttribute("data-sky") === "/sky.json"' in js
     for banned in (
-        "fetch(",
         "XMLHttpRequest",
         "import ",
         "localStorage",
@@ -169,7 +171,6 @@ def test_sun_script_is_small_and_self_contained() -> None:
         "eval(",
         "setInterval",
         "setTimeout",
-        "addEventListener",
         "navigator.",
         "geolocation",
     ):
@@ -184,7 +185,9 @@ def _node(script: str) -> str:
     node = shutil.which("node")
     if node is None:
         pytest.skip("node is not installed: the sun script's maths is not checked here")
-    r = subprocess.run([node, "-e", script], capture_output=True, text=True, timeout=30, check=False)
+    r = subprocess.run(
+        [node, "-e", script], capture_output=True, text=True, encoding="utf-8", timeout=30, check=False
+    )
     assert r.returncode == 0, r.stderr
     return r.stdout
 
@@ -510,3 +513,137 @@ def test_cover_weighs_at_most_150_kb_with_its_fonts(
     html = (out / "index.html").read_text(encoding="utf-8")
     assert "<strong" not in html
     assert ".size b{font-family:var(--display)" in CSS and ".why b" in CSS
+
+
+# --------------------------------------------------------------------------- the weather now (step 3)
+
+
+def test_the_weather_line_is_about_now() -> None:
+    path = json.dumps(str(STATIC / "sun.js"))
+    cases = [
+        {"place": "Tartu", "words": "overcast", "temp": 2.4, "cloud": 0.9},
+        {"place": "Tartu", "words": "snow", "temp": -3.6, "cloud": 1},
+        {"place": "Tartu", "words": "clear", "temp": -0.4, "cloud": 0},
+        {"place": "Tartu", "words": "clear"},
+        {"error": "no weather"},
+        None,
+    ]
+    got = json.loads(
+        _node(f"const s=require({path});console.log(JSON.stringify({json.dumps(cases)}.map(s.nowLine)))")
+    )
+    assert got == [
+        "Tartu \u00b7 overcast, 2\u00a0\u00b0C",
+        "Tartu \u00b7 snow, \u22124\u00a0\u00b0C",
+        "Tartu \u00b7 clear, 0\u00a0\u00b0C",
+        None,
+        None,
+        None,
+    ]
+
+
+def test_the_page_asks_the_site_once_and_greys_for_the_weather() -> None:
+    """In a page with data-sky: one request to /sky.json; its answer re-colours and fills the line."""
+    page = (
+        "const src=require('fs').readFileSync(PATH,'utf8');"
+        "async function run(sky,answer){const a={'data-lat':'58.38','data-lon':'26.73'};if(sky)a['data-sky']=sky;"  # noqa: E501 - a line of the script under test
+        "const st={};const asked=[];const line={textContent:'',hidden:true};"
+        "const el={getAttribute:k=>k in a?a[k]:null,setAttribute:(k,v)=>{a[k]=v},style:{setProperty:(k,v)=>{st[k]=v}}};"  # noqa: E501 - a line of the script under test
+        "const doc={documentElement:el,querySelectorAll:()=>[line]};"
+        "const fetch=(u,o)=>{asked.push(u);return Promise.resolve({ok:answer!==null,json:()=>Promise.resolve(answer)})};"  # noqa: E501 - a line of the script under test
+        "const RealDate=Date;const D=class extends RealDate{static now(){return RealDate.parse('2026-11-27T10:00:00Z')}};"  # noqa: E501 - a line of the script under test
+        "const first={};new Function('window','Date','module',src)({document:doc,fetch:(u,o)=>{Object.assign(first,st);return fetch(u,o)}},D,undefined);"  # noqa: E501 - a line of the script under test
+        "await new Promise(r=>setTimeout(r,20));return {asked,first:first['--paper']||st['--paper'],paper:st['--paper'],line:line.hidden?null:line.textContent}}"  # noqa: E501 - a line of the script under test
+        "(async()=>{const w={place:'Tartu',words:'rain',temp:3,cloud:1,kind:'rain'};"
+        "console.log(JSON.stringify([await run('/sky.json',w),await run('/sky.json',null),await run(null,w),await run('https://elsewhere.example/x',w)]))})()"  # noqa: E501 - a line of the script under test
+    ).replace("PATH", json.dumps(str(STATIC / "sun.js")))
+    live, failed, public, odd = json.loads(_node(page))
+    assert live["asked"] == ["/sky.json"] and live["line"] == "Tartu \u00b7 rain, 3\u00a0\u00b0C"
+    assert live["paper"] != live["first"], "rain greys the clear-sky paper"
+    assert failed["asked"] == ["/sky.json"] and failed["line"] is None and failed["paper"] == failed["first"]
+    assert public["asked"] == [] and odd["asked"] == [], "the public paper and any other address ask nothing"
+
+
+def test_the_private_build_ships_the_sky_worker_for_the_readers_place_only(
+    tmp_path: Path, site: SiteConfig, edition1: Edition
+) -> None:
+    from timeleaf.build.render import sky_worker
+    from timeleaf.models import Place
+
+    place = rd.load(READERS, "richard").reader.place
+    assert place is not None
+    render(tmp_path, site, edition1, place=place, library=tmp_path / "no-library")
+    worker = (tmp_path / "out/_worker.js").read_text(encoding="utf-8")
+    assert 'const PLACE = { name: "Tartu", latitude: 58.38, longitude: 26.73 };' in worker
+    assert "__" not in worker.replace("__proto__", "")
+    assert 'const USER_AGENT = "timeleaf/' in worker and "Mozilla" not in worker
+    # one fixed place: nothing from the request chooses where the weather is asked for
+    assert worker.count("api.open-meteo.com") == 1 and "searchParams" not in worker
+    assert 'if (url.pathname !== "/sky.json") return env.ASSETS.fetch(request);' in worker
+    assert 'redirect: "manual"' in worker and "console." not in worker
+    cover = (tmp_path / "out/index.html").read_text(encoding="utf-8")
+    assert 'data-sky="/sky.json"' in cover and '<p class="now" hidden></p>' in cover
+    assert "The weather now and the sunset time for Tartu" in cover
+    # the public build, and a private build without a place, ship no worker and ask for no weather
+    public = render(tmp_path, site, edition1, place=place)
+    assert not (tmp_path / "out/_worker.js").exists()
+    assert "data-sky" not in public and 'class="now"' not in public
+    render(tmp_path, site, edition1, library=tmp_path / "no-library")
+    assert not (tmp_path / "out/_worker.js").exists()
+    with pytest.raises(ValueError, match="cannot be written"):
+        sky_worker(Place(name='Tar"tu', latitude=1, longitude=2, timezone="UTC"))
+
+
+def test_the_sky_worker_describes_the_weather(tmp_path: Path) -> None:
+    """Run the worker under node with a made-up Open-Meteo answer and no network."""
+    from timeleaf.build.render import sky_worker
+    from timeleaf.models import Place
+
+    js = sky_worker(Place(name="Tartu", latitude=58.378, longitude=26.729, timezone="Europe/Tallinn"))
+    mod = tmp_path / "worker.mjs"
+    mod.write_text(js, encoding="utf-8")
+    script = (
+        "const store=new Map();globalThis.caches={default:{match:async k=>store.get(k.url)?.clone(),put:async(k,v)=>{store.set(k.url,v)}}};"  # noqa: E501 - a line of the script under test
+        "const asked=[];const answers=JSON.parse(process.argv[1]);"
+        "globalThis.fetch=async(u,o)=>{asked.push([String(u),o.headers['User-Agent']]);const a=answers.shift();"  # noqa: E501 - a line of the script under test
+        "return new Response(JSON.stringify(a.body),{status:a.status})};"
+        "const w=(await import(process.argv[2])).default;"
+        "const env={ASSETS:{fetch:async r=>new Response('asset '+new URL(r.url).pathname)}};const ctx={waitUntil:p=>p};"  # noqa: E501 - a line of the script under test
+        "const out=[];for(const p of ['/sky.json','/sky.json','/','/sky.json?lat=0']){"
+        "const r=await w.fetch(new Request('https://timeleaf.pages.dev'+p),env,ctx);out.push([r.status,await r.text()]);store.clear()}"  # noqa: E501 - a line of the script under test
+        "console.log(JSON.stringify({out,asked}))"
+    )
+    answers = [
+        {"status": 200, "body": {"current": {"temperature_2m": 1.6, "cloud_cover": 96, "weather_code": 3}}},
+        {
+            "status": 200,
+            "body": {"current": {"temperature_2m": -2.2, "cloud_cover": 100, "weather_code": 73}},
+        },
+        {"status": 500, "body": {}},
+    ]
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    r = subprocess.run(
+        [node, "--input-type=module", "-e", script, json.dumps(answers), mod.as_uri()],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert r.returncode == 0, r.stderr
+    got = json.loads(r.stdout)
+    (s1, b1), (s2, b2), (s3, b3), (s4, b4) = got["out"]
+    assert (s1, json.loads(b1)) == (
+        200,
+        {"place": "Tartu", "cloud": 0.96, "kind": None, "words": "overcast", "temp": 2},
+    )
+    assert (s2, json.loads(b2)) == (
+        200,
+        {"place": "Tartu", "cloud": 1, "kind": "snow", "words": "snow", "temp": -2},
+    )
+    assert (s3, b3) == (200, "asset /")
+    assert s4 == 503 and json.loads(b4) == {"error": "no weather"}
+    assert len(got["asked"]) == 3
+    for url, ua in got["asked"]:
+        assert url.startswith("https://api.open-meteo.com/v1/forecast?latitude=58.38&longitude=26.73&")
+        assert ua.startswith("timeleaf/")

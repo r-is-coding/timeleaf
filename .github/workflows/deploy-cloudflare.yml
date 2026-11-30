@@ -198,7 +198,7 @@ jobs:
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: npx --no-install wrangler pages deploy "$GITHUB_WORKSPACE/_private" --project-name="$PROJECT" --branch=main
+        run: npx --no-install wrangler pages deploy "$GITHUB_WORKSPACE/_private" --project-name="$PROJECT" --branch=main --no-bundle
 
       # The new deployment's own address is read from Cloudflare's API. If there is none, or any
       # address answers without a login, this fails; an open deployment is deleted first.

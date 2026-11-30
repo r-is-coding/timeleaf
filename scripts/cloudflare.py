@@ -57,6 +57,9 @@ SESSION = "730h"
 ACME_PATH = "/.well-known/acme-challenge/*"
 # The first edition's first reading-room page: the kind of page that must never be public.
 DEEP_PATH = "/read/2026-11-27/1/"
+# The weather now (proposal 0008): a function of the private site, behind the same login.
+SKY_PATH = "/sky.json"
+PATHS = ("/", DEEP_PATH, SKY_PATH)
 LOGIN_SUFFIX = ".cloudflareaccess.com"
 LOGIN_PATH = "/cdn-cgi/access/login"
 MAX_PAGES = 200
@@ -551,7 +554,7 @@ def locked(r: httpx.Response) -> bool:
 def verify(
     client: httpx.Client,
     hosts: Sequence[str],
-    paths: Sequence[str] = ("/", DEEP_PATH),
+    paths: Sequence[str] = PATHS,
     *,
     attempts: int = 1,
     wait: float = 10.0,
@@ -735,7 +738,7 @@ def parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("verify", help="Check that addresses show a login, not the paper")
     s.add_argument("--host", action="append", required=True)
-    s.add_argument("--path", action="append", default=[], help=f"Default: / and {DEEP_PATH}")
+    s.add_argument("--path", action="append", default=[], help=f"Default: {', '.join(PATHS)}")
 
     v = sub.add_parser("verify-deployment", help="After an upload: check every address, delete on failure")
     v.add_argument("--project", required=True)
@@ -782,7 +785,7 @@ def _report_lock(hosts: Sequence[str], problems: Sequence[str]) -> int:
 
 def run(args: argparse.Namespace, env: Mapping[str, str], client: httpx.Client) -> int:
     if args.command == "verify":
-        paths = args.path or ("/", DEEP_PATH)
+        paths = args.path or PATHS
         return _report_lock(
             args.host, verify(client, args.host, paths, attempts=args.attempts, wait=args.wait)
         )

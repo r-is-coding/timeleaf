@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="{{ site.language }}"{% if place %} data-lat="{{ '%.2f' | format(place.latitude) }}" data-lon="{{ '%.2f' | format(place.longitude) }}"{% endif %}>
+<html lang="{{ site.language }}"{% if place %} data-lat="{{ '%.2f' | format(place.latitude) }}" data-lon="{{ '%.2f' | format(place.longitude) }}"{% if private %} data-sky="/sky.json"{% endif %}{% endif %}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
