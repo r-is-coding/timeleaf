@@ -39,7 +39,7 @@ What stays: the type families (Fraunces and Source Serif 4), the text sizes, the
 
 ### Open question A1
 
-Which option? If 1, should the dateline show the reader's city (Tartu), or the place the reader is now when Part B is on?
+Which option? If 1, should the dateline name the reader's city (Tartu)?
 
 ---
 
@@ -49,26 +49,28 @@ Which option? If 1, should the dateline show the reader's city (Tartu), or the p
 
 `sun.js` reads the reader's city from `<html data-lat data-lon>`, set from `reader.json` (Tartu). On the private copy on Cloudflare, `/sky.json` (the site's own function, `build/sky_worker.js`) returns the current weather over that fixed place from Open-Meteo, cached for 15 minutes. The public site on GitHub Pages has no function, so it only has the sun.
 
+**Owner's decision, 2026-12-17:** timeleaf.ee stays public on GitHub Pages; runbook stage C (moving it to Cloudflare behind a login) is skipped. GitHub Pages cannot run the site's own `/sky.json`, so on the public site the reader's browser asks Open-Meteo directly.
+
 ### What would change (recommendation)
 
-1. **Nothing is asked on page load.** A small text link in the footer reads "Use my location for the sky". The browser asks for permission only when the reader clicks it. Value 14 (calm) and the browser's own rules both argue against a prompt on arrival.
-2. If the reader allows it, `sun.js` reads the position **once**, rounds it to 0.1° (about 10 km), and keeps it in `localStorage` on that device only. It is never sent anywhere but the site's own `/sky.json`.
-3. `/sky.json` accepts `?lat=&lon=` (rounded again on the server, so the cache key never holds a precise position) and asks Open-Meteo for that point. The cache stays at 15 minutes per rounded point.
-4. The sun position, the day or night edition, the sky colour and the one weather line all use that place. The weather line names it: "Light rain over Tallinn now", using Open-Meteo's place name or, if there is none, the coordinates.
+1. **The present-weather note on the public site.** A small line at the top of the paper, "Light rain over Tartu now", as the private copy already shows. `sun.js` fetches the current weather once per page from `https://api.open-meteo.com/v1/forecast` (free for non-commercial use, no key, allows browser requests) for the reader's city, and keeps the answer in `sessionStorage` for 15 minutes. CSP adds exactly `connect-src 'self' https://api.open-meteo.com`. The About page says the browser asks Open-Meteo for the weather, and credits it. Without JavaScript, or if the request fails, the line stays hidden and the page is unchanged.
+2. **Nothing is asked on page load.** A small text link in the footer reads "Use my location for the sky". The browser asks for permission only when the reader clicks it. Value 14 (calm) and the browser's own rules both argue against a prompt on arrival.
+3. If the reader allows it, `sun.js` reads the position **once**, rounds it to 0.1° (about 10 km), and keeps it in `localStorage` on that device only. The rounded position is sent only to Open-Meteo, for the weather.
+4. The sun position, the day or night edition, the sky colour and the weather line all use that place. The line names it: "Light rain near you now" (Open-Meteo's forecast API returns no place name, and a reverse-geocoding service would be one more third party).
 5. "Back to Tartu" (the reader's own city) clears the stored place. If permission is refused or fails, nothing changes and nothing is shown.
-6. CSP stays `connect-src 'self'` (implied by `default-src 'self'`): the browser only ever talks to timeleaf itself. Nothing is logged.
+6. The private Cloudflare copy keeps using its own `/sky.json` and may take `?lat=&lon=` the same way, so its browser still talks only to its own site.
 
 ### What this needs
 
 - **Value 14 changes**: "the real sky over the reader's city" becomes "over the reader's city, or where the reader is, if they ask". The script still runs once when a page opens.
-- **Public site**: GitHub Pages cannot run `/sky.json`. Either (a) live weather by location works only on the private Cloudflare copy, and the public site keeps sun-only by location; or (b) this waits for stage C (timeleaf.ee moves to Cloudflare), after which every copy has the function. Recommended: (b), since stage C is next anyway; the sun part can ship earlier because it needs no server.
-- Tests: rounding (never more than 1 decimal reaches the worker or the cache key), no prompt without a click, fallback to the reader's city, CSP unchanged.
+- **The public site's promise changes**: today `test_no_third_party_requests` pins that the page talks only to timeleaf. That becomes "only to timeleaf and Open-Meteo, and to Open-Meteo only from the script". The test is changed to allow exactly that one host.
+- Tests: rounding (never more than 1 decimal leaves the browser), no prompt without a click, fallback to the reader's city, CSP lists exactly one extra host.
 
 ### Open questions B1–B3
 
 - **B1** Remember the place per device until cleared (recommended), or ask every visit?
 - **B2** Should the edition's printed weekly weather (the `weather` field in the edition, for Tartu) also follow the reader's place? Recommended no: the edition is printed once, for the reader's city; only the live sky follows the device.
-- **B3** Ship the sun-by-location part before stage C, or all at once?
+- **B3** Is it acceptable that the reader's browser contacts Open-Meteo directly? It is the only way to have live weather on GitHub Pages. The alternative is no live weather on the public site.
 
 ---
 
@@ -96,9 +98,8 @@ Start with Reader View (1), or go straight to our own add-on (3)?
 
 1. Part C, option 1: a paragraph on the About page. (Smallest; no risk.)
 2. Part A: templates and CSS, with screenshots at 390 px, 1000 px and 1400 px in the PR.
-3. Part B, sun by location (no server needed).
-4. Stage C (domain to Cloudflare), then Part B's live weather by location on every copy.
-5. Part C, option 3, only if asked.
+3. Part B: the present-weather note on the public site, then location by permission.
+4. Part C, option 3, only if asked.
 
 ## Risks
 
@@ -109,5 +110,5 @@ Start with Reader View (1), or go straight to our own add-on (3)?
 ## Acceptance
 
 - A: the front page reads as a newspaper front page in a screenshot at 1400 px, and is one plain column at 390 px; contrast tests pass; no new script; no image textures.
-- B: with no click, no permission prompt appears and behaviour is unchanged; after allowing, the sky and weather line follow the device's place within 15 minutes; no request leaves the site's own origin; no value with more than 1 decimal is sent or cached; "Back to Tartu" restores the default.
+- B: with no click, no permission prompt appears and behaviour is unchanged; the public site shows the present-weather note for Tartu; after allowing, the sky and weather line follow the device's place within 15 minutes; the only request beyond the site's own origin goes to api.open-meteo.com; no value with more than 1 decimal is sent or stored; "Back to Tartu" restores the default.
 - C (option 1): the About page tells the reader how to use Reader View.
