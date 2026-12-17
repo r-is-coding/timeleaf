@@ -427,9 +427,10 @@ def test_reading_typography_follows_the_research() -> None:
     assert not re.search(r"font-size:\d+px", CSS + READ_CSS)  # type is in rem: the reader's setting scales it
     mast = re.search(r"\.mast h1,\.title\{([^}]*)\}", CSS)
     assert mast and "font-size:2.125rem" in mast.group(1)  # the masthead is small: 34 px, 46 px when wide
-    assert ".mast h1,.title{font-size:2.875rem}" in wide
+    # the nameplate is the one large thing (proposal 0009 A): 44 px on a phone, 64 px when wide
+    assert ".title{font-size:2.875rem}" in wide and ".mast h1{font-size:4rem}" in wide
     sizes = [float(x) for x in re.findall(r"font-size:([\d.]+)rem", CSS + READ_CSS)]
-    assert min(sizes) >= 0.875 and max(sizes) <= 2.875  # nothing under 14 px, nothing shouting
+    assert min(sizes) >= 0.875 and max(sizes) <= 4  # nothing under 14 px; only the nameplate is large
 
 
 def test_nothing_moves() -> None:
