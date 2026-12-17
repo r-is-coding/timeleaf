@@ -120,18 +120,20 @@ def collect(sources: Sources, http: Http, days: int = 7, now: dt.datetime | None
     return res
 
 
+MAX_X_QUOTED = 80  # one roundup links hundreds; the most widely linked are enough for the editor
 X_STATUS = re.compile(r"^https?://(?:www\.|mobile\.)?(?:x|twitter)\.com/([A-Za-z0-9_]{1,15})/status/(\d+)")
 
 
 def x_quotes(seeds: list[Post]) -> list[XQuote]:
-    """Posts on X that this week's newsletters linked, most-linked first (PLAN-buzz Stage 0)."""
+    """Posts on X that this week's newsletters linked, most-linked first, at most 80 (PLAN-buzz Stage 0)."""
     found: dict[str, tuple[str, str, set[str]]] = {}  # status id -> first link as written, handle, by
     for p in seeds:
         for u in p.links:
             m = X_STATUS.match(u)
             if m:
                 found.setdefault(m.group(2), (u, m.group(1), set()))[2].add(p.publication or "")
-    return sorted(
+    ranked = sorted(
         (XQuote(url=u, handle=h, by=sorted(b)) for u, h, b in found.values()),
         key=lambda q: (-len(q.by), q.url),
     )
+    return ranked[:MAX_X_QUOTED]
