@@ -69,7 +69,7 @@ def fetch(
     readers: ReadersOpt = rd.READERS,
     site: SiteOpt = SITE,
 ) -> None:
-    """Collect one reader's candidates for the week from Substack and LessWrong."""
+    """Collect one reader's candidates for the week from Substack, LessWrong, the EA Forum and feeds."""
     from timeleaf.fetch.collect import collect
     from timeleaf.fetch.http import Http
 
@@ -81,9 +81,11 @@ def fetch(
         http.close()
     out.write_text(res.model_dump_json(indent=1), encoding="utf-8")
     h = res.health
+    feed_names = {f.name for f in home.sources.feeds} | ({"EA Forum"} if home.sources.eaforum else set())
     typer.echo(
         f"friends {len(res.friends)} | seed posts {len(res.seeds)} | signals {len(res.signals)} | "
-        f"LW {len(res.lesswrong)} | co-cited {len(res.co_cited)} | ok {h.ok} failed {len(h.failed)}"
+        f"LW {len(res.lesswrong)} | feed posts {sum(1 for p in res.seeds if p.publication in feed_names)} | "
+        f"X quoted {len(res.x_quoted)} | co-cited {len(res.co_cited)} | ok {h.ok} failed {len(h.failed)}"
     )
     for f in h.failed:
         typer.echo(f"FAILED {f}", err=True)

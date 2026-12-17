@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import datetime as dt
+import re
 from typing import Any
 
-from timeleaf.fetch import lesswrong
+from timeleaf.fetch import feeds, lesswrong
 from timeleaf.fetch.http import Http
 from timeleaf.fetch.substack import Substack, headings, links, slim
-from timeleaf.models import Candidates, CoCited, FriendCandidates, Post, Sources
+from timeleaf.models import Candidates, CoCited, FriendCandidates, Post, Sources, XQuote
 
 MIN_SEED_WORDS = 300  # skips open threads and admin notes
 ROUNDUP_EXCERPT = 20000  # long, with links kept inline, so each story can be traced to its source
@@ -90,6 +91,19 @@ def collect(sources: Sources, http: Http, days: int = 7, now: dt.datetime | None
             a.via = pr.get("name") or h
             res.signals.append(a)
 
+    # Any other website, through its feed; the EA Forum is one of them (proposal 0010 A, B).
+    since = now - dt.timedelta(days=days)
+    others = [(feeds.EAFORUM_FEED, feeds.EAFORUM_NAME)] if sources.eaforum else []
+    others += [(f.url, f.name) for f in sources.feeds]
+    for url, name in others:
+        for d in feeds.read(http, url, name, since):
+            if d.url in seen_urls:
+                continue
+            seen_urls.add(d.url or "")
+            res.seeds.append(d)
+            for u in d.links:
+                votes.setdefault(u, set()).add(name)
+
     if sources.lesswrong:
         res.lesswrong = lesswrong.top_posts(http, cut.date())
     for lw in res.lesswrong:
@@ -100,5 +114,24 @@ def collect(sources: Sources, http: Http, days: int = 7, now: dt.datetime | None
         (CoCited(url=u, by=sorted(v)) for u, v in votes.items() if len(v) >= 2),
         key=lambda c: (-len(c.by), c.url),
     )
+    if sources.x_quoted:
+        res.x_quoted = x_quotes(res.seeds)
     res.health = http.health
     return res
+
+
+X_STATUS = re.compile(r"^https?://(?:www\.|mobile\.)?(?:x|twitter)\.com/([A-Za-z0-9_]{1,15})/status/(\d+)")
+
+
+def x_quotes(seeds: list[Post]) -> list[XQuote]:
+    """Posts on X that this week's newsletters linked, most-linked first (PLAN-buzz Stage 0)."""
+    found: dict[str, tuple[str, str, set[str]]] = {}  # status id -> first link as written, handle, by
+    for p in seeds:
+        for u in p.links:
+            m = X_STATUS.match(u)
+            if m:
+                found.setdefault(m.group(2), (u, m.group(1), set()))[2].add(p.publication or "")
+    return sorted(
+        (XQuote(url=u, handle=h, by=sorted(b)) for u, h, b in found.values()),
+        key=lambda q: (-len(q.by), q.url),
+    )

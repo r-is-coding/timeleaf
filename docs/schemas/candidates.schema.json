@@ -310,6 +310,35 @@
       },
       "title": "Post",
       "type": "object"
+    },
+    "XQuote": {
+      "additionalProperties": false,
+      "description": "A post on X that newsletters linked to this week: X seen second-hand (proposal 0010 C1).",
+      "properties": {
+        "url": {
+          "title": "Url",
+          "type": "string"
+        },
+        "handle": {
+          "title": "Handle",
+          "type": "string"
+        },
+        "by": {
+          "description": "The newsletters that linked it",
+          "items": {
+            "type": "string"
+          },
+          "title": "By",
+          "type": "array"
+        }
+      },
+      "required": [
+        "url",
+        "handle",
+        "by"
+      ],
+      "title": "XQuote",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -362,6 +391,13 @@
         "$ref": "#/$defs/CoCited"
       },
       "title": "Co Cited",
+      "type": "array"
+    },
+    "x_quoted": {
+      "items": {
+        "$ref": "#/$defs/XQuote"
+      },
+      "title": "X Quoted",
       "type": "array"
     },
     "health": {

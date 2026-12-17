@@ -50,6 +50,13 @@ class Publication(_Model):
     url: HttpUrlStr = Field(description="The publication's home, e.g. https://newsletter.example")
 
 
+class Feed(_Model):
+    """Any website's RSS or Atom feed (proposal 0010 B)."""
+
+    name: str = Field(min_length=1, description="As credited in the paper, e.g. 'METR'")
+    url: HttpUrlStr = Field(description="The feed itself, not the site's home page")
+
+
 class Sources(_Model):
     schema_version: Literal[1] = 1
     me: str | None = Field(
@@ -67,6 +74,11 @@ class Sources(_Model):
     extra_seed_handles: list[str] = Field(default_factory=list)
     signal_handles: list[str] = Field(default_factory=list)
     lesswrong: bool = Field(default=True, description="Read the week's top LessWrong posts")
+    eaforum: bool = Field(default=False, description="Read the EA Forum's frontpage (karma 30 and up)")
+    feeds: list[Feed] = Field(default_factory=list, description="Other websites, through their feeds")
+    x_quoted: bool = Field(
+        default=True, description="Collect the posts on X that the newsletters quote (second-hand X)"
+    )
 
 
 # --------------------------------------------------------------------------- reader
@@ -173,6 +185,14 @@ class CoCited(_Model):
     by: list[str]
 
 
+class XQuote(_Model):
+    """A post on X that newsletters linked to this week: X seen second-hand (proposal 0010 C1)."""
+
+    url: str
+    handle: str
+    by: list[str] = Field(description="The newsletters that linked it")
+
+
 class Health(_Model):
     ok: int = 0
     failed: list[str] = Field(default_factory=list)
@@ -192,6 +212,7 @@ class Candidates(_Model):
     signals: list[Post] = Field(default_factory=list)
     lesswrong: list[LessWrongPost] = Field(default_factory=list)
     co_cited: list[CoCited] = Field(default_factory=list)
+    x_quoted: list[XQuote] = Field(default_factory=list)
     health: Health = Field(default_factory=Health)
 
 
