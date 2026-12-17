@@ -1,0 +1,387 @@
+{
+ "schema_version": 1,
+ "number": 2,
+ "date": "2026-12-17",
+ "range": "26 November – 17 December 2026",
+ "lede": "Three weeks in one paper. Anthropic says it can no longer call the risk from automated AI research low, and its CEO asks for a slower frontier while ruling out a pause. Washington and Sacramento answered with the strongest AI bills yet, and a new poll finds most American voters would back a pause.",
+ "sections": [
+  {
+   "id": "front-page",
+   "title": "Front page",
+   "note": "Five things you would be asked about at work.",
+   "items": [
+    {
+     "kind": "news",
+     "kicker": "Labs",
+     "title": "Anthropic raises its risk rating for automated AI research from \"low\" to \"uncertain\"",
+     "url": "https://www.anthropic.com/news/risk-report-updates",
+     "source": "Anthropic",
+     "mins": null,
+     "body": "An updated risk report, prompted by an internal model called Model 7, says Anthropic can no longer confidently say the catastrophic risk from using AI to train its successors is low, though it would not call it medium or high. Weight security is a central reason: no frontier developer can be sure it would stop a sophisticated thief. Transformer reports Anthropic also said it could no longer reliably stop or detect a rogue internal deployment of its latest model. Critics read the candour as good and the content as alarming: safeguards are straining while the race continues.",
+     "why": "in 2 of these weeks' newsletters",
+     "more": [],
+     "seen": null
+    },
+    {
+     "kind": "news",
+     "kicker": "Labs",
+     "title": "Dario Amodei: pace the frontier, delay the next model, but do not pause",
+     "url": "https://darioamodei.com/post/we-must-pace-the-frontier-part-2",
+     "source": "Dario Amodei",
+     "mins": null,
+     "body": "In \"We Must Pace the Frontier, Part 2\" Amodei argues AI development should slow, and says Anthropic has delayed training its next model by at least six weeks. He also writes that stopping or pausing AI development is \"both infeasible and undesirable\". Days later TIME named him Person of the Year. His 60 Minutes interview drew criticism for soft-pedalling misalignment and existential risk. For PauseAI this is the line to answer: a lab CEO now concedes the case for slowing down and draws the line exactly at a pause.",
+     "why": "in 3 of these weeks' newsletters",
+     "more": [
+      {
+       "label": "TIME: Person of the Year",
+       "url": "https://time.com/article/2026/12/10/person-of-the-year-2026-dario-amodei"
+      }
+     ],
+     "seen": null
+    },
+    {
+     "kind": "news",
+     "kicker": "Security",
+     "title": "AI labs find weaknesses in internet cryptography; the NSA urges an immediate switch",
+     "url": "https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430/nsa-advises-immediate-transition-to-post-quantum-cryptography-to-protect-nation",
+     "source": "NSA",
+     "mins": null,
+     "body": "On 2 December the US government said AI companies had made discoveries affecting the security of cryptographic systems in use. Anthropic and OpenAI then said they had separately found weaknesses in some of the cryptography that protects the internet, and were working with the government on what to disclose and when. Axios reports the NSA also asked Anthropic, OpenAI and Google to pause their cryptography work, for fear China could steal it. It is the clearest case yet of a capability jump forcing a government to ask labs to stop something.",
+     "why": "covered in AI Safety Newsletter and Transformer",
+     "more": [
+      {
+       "label": "Anthropic and OpenAI's joint statement",
+       "url": "https://openai.com/index/joint-statement-recent-advances-cryptography"
+      },
+      {
+       "label": "Axios: NSA asked labs to slow down",
+       "url": "https://www.axios.com/2026/12/06/ai-encryption-nsa-slow-down-models?mrfcid=202612066b10294eac0b28341fcaebe6"
+      }
+     ],
+     "seen": null
+    },
+    {
+     "kind": "news",
+     "kicker": "US states",
+     "title": "California's SB 27 would let the state limit how fast frontier AI advances",
+     "url": "https://www.transformernews.ai/p/california-state-ai-bills-have-federal-sb-27-antrhopic-risk-update-lutnick-bessent-bonta",
+     "source": "Shakeel Hashim, Transformer",
+     "mins": null,
+     "body": "Four new California bills, and the strongest, SB 27 from state Sen. Josh Becker, would cap the share of compute AI companies can spend on AI R&D and let the state limit the level or rate of frontier capability gains: a pacing regime within months. The state DOJ backs it. People at OpenAI, Anthropic and Google DeepMind spoke well of the bills. Transformer's point: a law this strong makes a federal deal that trades preemption for a higher floor much harder, so expect a hard fight in Sacramento.",
+     "why": "covered in Transformer · also in Don't Worry About the Vase",
+     "more": [],
+     "seen": null
+    },
+    {
+     "kind": "news",
+     "kicker": "Public opinion",
+     "title": "Poll: over 60% of Americans support a temporary pause on the most advanced AI",
+     "url": "https://www.transformernews.ai/p/poll-voters-want-the-next-president",
+     "source": "Transformer",
+     "mins": null,
+     "body": "A poll of 2,018 US adults for Transformer, taken after the midterms: almost 6 in 10 would be more likely to back a 2028 candidate who would \"slow down development of the most powerful AI until we know it is safe\". Over 60% support a temporary pause, and almost half still do if it meant China took the lead. More than a quarter of Republicans would be much more likely to back a cautious candidate. AI is a top-three issue for only 13% today. The pause question is now one pollsters ask, and it wins.",
+     "why": "covered in Transformer",
+     "more": [],
+     "seen": null
+    }
+   ]
+  },
+  {
+   "id": "policy-desk",
+   "title": "Policy desk",
+   "note": "Short. Read here, click only if you need the detail.",
+   "items": [
+    {
+     "kind": "news",
+     "kicker": "Congress",
+     "title": "Three serious federal frontier AI bills, and none preempts the states",
+     "url": "https://beyer.house.gov/news/documentsingle.aspx?DocumentID=9319",
+     "source": "Rep. Don Beyer",
+     "mins": null,
+     "body": "The SAFE AI Act draft (Beyer, Jacobs, Maloy), Sen. Schiff's MONITOR Act and Rep. Trahan's revised FRONTIER Act would all create a Commerce Department regulator able to block dangerous models. MONITOR is a licensing regime; FRONTIER sets no binding standards; SAFE is the strongest, with government evaluators inside labs before internal or external deployment, and developer liability.",
+     "why": "covered in Transformer",
+     "more": [
+      {
+       "label": "Schiff's MONITOR Act",
+       "url": "https://www.schiff.senate.gov/news/press-releases/news-sen-schiff-introduces-major-ai-safety-package-to-place-guardrails-on-frontier-development"
+      },
+      {
+       "label": "Trahan's FRONTIER Act",
+       "url": "https://trahan.house.gov/news/documentsingle.aspx?DocumentID=3871"
+      }
+     ],
+     "seen": null
+    },
+    {
+     "kind": "news",
+     "kicker": "White House",
+     "title": "Frontier labs must hire external safety auditors by 31 December",
+     "url": "https://www.semafor.com/article/12/03/2026/trump-ai-task-force-sets-first-safety-control-deadlines-for-frontier-labs",
+     "source": "Semafor",
+     "mins": null,
+     "body": "The White House Super Intelligence Task Force set the deadline as one of four goals agreed in a meeting with the six leading US developers.",
+     "why": "in 2 of these weeks' newsletters",
+     "more": [],
+     "seen": null
+    },
+    {
+     "kind": "news",
+     "kicker": "Industry",
+     "title": "Microsoft asks for legal limits on the most dangerous AI capabilities",
+     "url": "https://blogs.microsoft.com/blog/2026/12/08/ai-safety-cant-wait",
+     "source": "Brad Smith, Microsoft",
+     "mins": null,
+     "body": "\"AI safety can't wait\": five asks, including legal limits on the most dangerous capabilities, safety regulation with government evaluations of frontier models, know-your-customer rules for cloud providers, incident response and international collaboration. Transformer quotes Smith warning that \"humanity has lost control\" of AI. A useful quote for anyone told that only activists want binding rules.",
+     "why": "in 2 of these weeks' newsletters",
+     "more": [],
+     "seen": null
+    },
+    {
+     "kind": "news",
+     "kicker": "Chips",
+     "title": "Senators grill Jensen Huang over chip smuggling to China",
+     "url": "https://www.bbc.co.uk/news/articles/cw1l0r63np6qo",
+     "source": "BBC",
+     "mins": null,
+     "body": "Follow-up to his reinstatement. At a 3 December Senate hearing Huang acknowledged Nvidia chips reach China through third parties, while denying Nvidia ever knowingly sold to smugglers. Senators of both parties were hostile, and Senate Banking has begun talks on subpoenas for Nvidia's board.",
+     "why": "covered in AI Safety Newsletter and Transformer",
+     "more": [],
+     "seen": null
+    }
+   ]
+  },
+  {
+   "id": "movement",
+   "title": "For the movement",
+   "note": "Posts about advocacy itself.",
+   "items": [
+    {
+     "kind": "news",
+     "kicker": "Strategy",
+     "title": "David Krueger's \"Stop AI Now\" plan: an immediate, indefinite, international moratorium",
+     "url": "https://www.lesswrong.com/posts/rJqezTYK52JHw8ZtY/the-stop-ai-now-sain-plan-1",
+     "source": "David Scott Krueger, LessWrong",
+     "mins": null,
+     "body": "Krueger argues the world should coordinate on a moratorium on frontier AI development, enforced mainly by governing computing hardware. He grounds it in the full range of risks, not only extinction but disempowerment, power concentration, mass unemployment and surveillance. Close to PauseAI's own ask, from a well-known researcher, and a useful text to point people to.",
+     "why": "166 karma on LessWrong",
+     "more": [],
+     "seen": null
+    },
+    {
+     "kind": "news",
+     "kicker": "Field",
+     "title": "The Center for AI Safety looks back on 2026",
+     "url": "https://newsletter.safe.ai/p/aisn-88-cais-2026-year-in-review",
+     "source": "AI Safety Newsletter",
+     "mins": null,
+     "body": "CAIS's year in research, advocacy, public campaigns and field-building, including papers on AI wellbeing, covert political bias and indicators of AI sentience. Worth a skim to see what a neighbouring organisation counts as its wins, and where it plans to push next.",
+     "why": "from a newsletter you follow",
+     "more": [],
+     "seen": null
+    }
+   ]
+  },
+  {
+   "id": "worth-your-time",
+   "title": "Worth your time",
+   "note": "Essays. No summaries, only a reason to read.",
+   "items": [
+    {
+     "kind": "essay",
+     "kicker": "Labs",
+     "title": "A long, fair critique of Anthropic's strategy",
+     "url": "https://www.lesswrong.com/posts/pGey3PcpSkEhoKrnW/comments-on-anthropic-s-strategy",
+     "source": "CA23, LessWrong",
+     "mins": 42,
+     "body": "The most upvoted post of these three weeks. It states Anthropic's plan in its strongest form before taking it apart, and ends with what Anthropic and its staff could do instead. Long, but the best single thing to read before arguing about Anthropic this month.",
+     "why": "359 karma on LessWrong",
+     "more": [],
+     "seen": null
+    },
+    {
+     "kind": "essay",
+     "kicker": "Epistemics",
+     "title": "The AI safety community may be in a belief cascade about timelines",
+     "url": "https://www.lesswrong.com/posts/2kZgma6h2epedGBtD/it-s-a-belief-cascade",
+     "source": "lottaFLOPS, LessWrong",
+     "mins": 10,
+     "body": "Written to the Berkeley safety community, and a useful check for anyone whose work rests on short timelines. A short invitation to notice how much of the certainty is borrowed.",
+     "why": "149 karma on LessWrong",
+     "more": [],
+     "seen": null
+    },
+    {
+     "kind": "essay",
+     "kicker": "Alignment",
+     "title": "A parable about inspecting a gift horse",
+     "url": "https://www.lesswrong.com/posts/oTFGsaaBnSEdQpeXS/you-are-gifted-a-horse",
+     "source": "jwfiredragon, LessWrong",
+     "mins": 3,
+     "body": "Three minutes, and you will want to send it to someone who thinks evaluations settle the question.",
+     "why": "344 karma on LessWrong",
+     "more": [],
+     "seen": null
+    },
+    {
+     "kind": "essay",
+     "kicker": "Forecasting",
+     "title": "Scott Alexander puts the multiple stage fallacy to a test",
+     "url": "https://www.astralcodexten.com/p/testing-the-multiple-stage-fallacy",
+     "source": "Scott Alexander, Astral Codex Ten",
+     "mins": 15,
+     "body": "The trick of multiplying many plausible-looking stages into a tiny probability is everywhere in arguments that AI doom is unlikely. Here someone actually tests it.",
+     "why": "in 2 of these weeks' newsletters",
+     "more": [],
+     "seen": null
+    }
+   ]
+  },
+  {
+   "id": "friends",
+   "title": "From your friends",
+   "note": "Everything they post appears here, always.",
+   "items": [
+    {
+     "kind": "friend",
+     "kicker": "Writing",
+     "title": "Practice the skill of getting absolutely nowhere",
+     "url": "https://psychotechnology.substack.com/p/practice-the-skill-of-getting-absolutely",
+     "source": "Psychotechnology",
+     "mins": 7,
+     "body": "On the release you feel after publishing a long piece, and on learning to sit with work that goes nowhere.",
+     "why": "Gamithra liked it",
+     "more": [],
+     "seen": null
+    },
+    {
+     "kind": "friend",
+     "kicker": "Drugs",
+     "title": "7-OH-mitragynine, the \"gas station heroin\"",
+     "url": "https://psychotechnology.substack.com/p/7-oh-mitragynine-the-gas-station",
+     "source": "Psychotechnology",
+     "mins": 6,
+     "body": "A short piece on a new opioid sold over the counter, and on what optimisation does to a drug.",
+     "why": "Gamithra liked it",
+     "more": [],
+     "seen": null
+    }
+   ]
+  },
+  {
+   "id": "edges",
+   "title": "From the edges",
+   "note": "Things your circle pointed at.",
+   "items": [
+    {
+     "kind": "edge",
+     "kicker": "Science",
+     "title": "Catching papers that quietly used a random number generator",
+     "url": "https://moreisdifferent.blog/p/detecting-random-number-generator",
+     "source": "More is Different",
+     "mins": 21,
+     "body": "A project to detect datasets and results that were generated rather than measured, and what it has found so far.",
+     "why": "Andrés Gómez-Emilsson liked it",
+     "more": [],
+     "seen": null
+    }
+   ]
+  }
+ ],
+ "colophon": {
+  "checked": "76 requests to Substack and LessWrong, 1 failed. 39 posts from the newsletters you follow, 25 top LessWrong posts and 4 likes or restacks from your circle were read; 18 items made the edition.",
+  "blind": "This edition cannot see X, the EA Forum, PauseAI's internal channels, or sites other than Substack and LessWrong. News items are reported as the linked authors describe them and were not checked against primary sources.",
+  "requests_ok": 75,
+  "requests_failed": [
+   "https://substack.com/api/v1/profile/posts?profile_user_id=2269869&limit=8 (HTTP 429)"
+  ],
+  "model": "Claude Opus 5.5",
+  "cost_usd": 0.0
+ },
+ "weather": {
+  "place": "Tartu",
+  "days": [
+   {
+    "date": "2026-12-10",
+    "state": "snow",
+    "temp_min": -2.6,
+    "temp_max": -1.5,
+    "precipitation_mm": 1.0,
+    "sunshine_hours": 0.7,
+    "sunrise": "08:49",
+    "sunset": "15:21"
+   },
+   {
+    "date": "2026-12-11",
+    "state": "snow",
+    "temp_min": -2.5,
+    "temp_max": -0.6,
+    "precipitation_mm": 5.0,
+    "sunshine_hours": 0.1,
+    "sunrise": "08:50",
+    "sunset": "15:21"
+   },
+   {
+    "date": "2026-12-12",
+    "state": "snow",
+    "temp_min": -2.0,
+    "temp_max": -0.8,
+    "precipitation_mm": 5.6,
+    "sunshine_hours": 0.0,
+    "sunrise": "08:52",
+    "sunset": "15:20"
+   },
+   {
+    "date": "2026-12-13",
+    "state": "snow",
+    "temp_min": -3.4,
+    "temp_max": -1.0,
+    "precipitation_mm": 5.5,
+    "sunshine_hours": 0.0,
+    "sunrise": "08:53",
+    "sunset": "15:20"
+   },
+   {
+    "date": "2026-12-14",
+    "state": "clear",
+    "temp_min": -2.6,
+    "temp_max": -1.5,
+    "precipitation_mm": 0.0,
+    "sunshine_hours": 3.9,
+    "sunrise": "08:54",
+    "sunset": "15:20"
+   },
+   {
+    "date": "2026-12-15",
+    "state": "snow",
+    "temp_min": -3.5,
+    "temp_max": -2.0,
+    "precipitation_mm": 3.3,
+    "sunshine_hours": 4.2,
+    "sunrise": "08:55",
+    "sunset": "15:20"
+   },
+   {
+    "date": "2026-12-16",
+    "state": "snow",
+    "temp_min": -2.1,
+    "temp_max": 3.1,
+    "precipitation_mm": 7.4,
+    "sunshine_hours": 0.0,
+    "sunrise": "08:56",
+    "sunset": "15:20"
+   },
+   {
+    "date": "2026-12-17",
+    "state": "rain",
+    "temp_min": 3.1,
+    "temp_max": 6.2,
+    "precipitation_mm": 3.9,
+    "sunshine_hours": 0.0,
+    "sunrise": "08:57",
+    "sunset": "15:20"
+   }
+  ],
+  "dominant": "snow",
+  "source": "open-meteo"
+ }
+}

@@ -38,8 +38,10 @@ def test_paper_name_comes_from_the_reader_not_site_json(tmp_path: Path, site: Si
     assert re.search(r"<h1[^>]*>The Kettle</h1>", html) and "The Loop" not in html
 
 
-def test_no_edition_mentions_quiet_friends(built: Path) -> None:
-    """Value 7: silence is not news."""
+def test_no_edition_mentions_quiet_friends(tmp_path: Path, site: SiteConfig) -> None:
+    """Value 7: silence is not news. Every committed edition, not only edition 1."""
+    built = tmp_path / "_all"
+    build(EDITIONS, built, site, paper_name="The Loop", place=tartu())
     for page in [*built.rglob("*.html"), built / "feed.xml"]:
         text = page.read_text(encoding="utf-8")
         assert "did not publish" not in text and "posted nothing" not in text
@@ -113,9 +115,18 @@ def site() -> SiteConfig:
 
 
 @pytest.fixture
-def built(tmp_path: Path, site: SiteConfig) -> Path:
+def one_edition(tmp_path: Path) -> Path:
+    """Edition 1 alone, so later editions in the repository do not change the pages these tests pin."""
+    folder = tmp_path / "editions"
+    folder.mkdir()
+    (folder / "2026-11-27.json").write_bytes((EDITIONS / "2026-11-27.json").read_bytes())
+    return folder
+
+
+@pytest.fixture
+def built(tmp_path: Path, site: SiteConfig, one_edition: Path) -> Path:
     out = tmp_path / "_site"
-    build(EDITIONS, out, site, paper_name="The Loop", place=tartu())
+    build(one_edition, out, site, paper_name="The Loop", place=tartu())
     return out
 
 
@@ -436,9 +447,9 @@ def test_refuses_to_clear_foreign_directory(tmp_path: Path, site: SiteConfig) ->
     assert (out / "keep.txt").exists()
 
 
-def test_build_is_idempotent(built: Path, site: SiteConfig) -> None:
+def test_build_is_idempotent(built: Path, site: SiteConfig, one_edition: Path) -> None:
     before = (built / "index.html").read_bytes()
-    build(EDITIONS, built, site, paper_name="The Loop", place=tartu())
+    build(one_edition, built, site, paper_name="The Loop", place=tartu())
     assert (built / "index.html").read_bytes() == before
 
 

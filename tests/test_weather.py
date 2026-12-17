@@ -191,6 +191,9 @@ def _strip_weather(path: Path) -> None:
 def test_weather_command_writes_the_edition(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     root = _readers(tmp_path)
     target = root / "richard/editions/2026-11-27.json"
+    for later in target.parent.glob("*.json"):  # the command picks the newest edition: keep only edition 1
+        if later != target:
+            later.unlink()
     _strip_weather(target)
     assert Edition.model_validate_json(target.read_text(encoding="utf-8")).weather is None
     calls: list[tuple[Place, dt.date]] = []

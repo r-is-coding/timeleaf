@@ -108,7 +108,11 @@ def private(tmp_path: Path, site: SiteConfig, edition1: Edition) -> Path:
     make_library(tmp_path / "library", edition1)
     out = tmp_path / "_private"
     place = rd.load(READERS, "richard").reader.place
-    build(EDITIONS, out, site, paper_name="The Loop", library=tmp_path / "library", place=place)
+    # only edition 1, so later editions in the repository do not change what the home page shows
+    editions = tmp_path / "editions"
+    editions.mkdir()
+    (editions / "2026-11-27.json").write_bytes((EDITIONS / "2026-11-27.json").read_bytes())
+    build(editions, out, site, paper_name="The Loop", library=tmp_path / "library", place=place)
     return out
 
 
