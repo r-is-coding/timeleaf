@@ -15,7 +15,6 @@ import pytest
 
 from tests.conftest import READERS, ROOT
 from timeleaf import readers as rd
-from timeleaf import sky
 from timeleaf.build.render import SiteConfig, build, contents, here_line, length, size_line
 from timeleaf.models import Capture, Edition, Item
 
@@ -67,20 +66,16 @@ def test_nothing_is_drawn_anywhere(tmp_path: Path, site: SiteConfig, edition1: E
     assert re.search(r'<p class="where">[^<]+ · 6 of 17', read)
 
 
-def test_the_week_is_no_longer_told_and_the_sunset_is_the_editions_day(
-    tmp_path: Path, site: SiteConfig, edition1: Edition
-) -> None:
-    assert edition1.weather is not None
-    assert sky.sunset_line(edition1.weather, edition1.date) == "Sunset in Tartu that day: 15:33"
-    assert sky.sunset_line(edition1.weather, dt.date(2020, 1, 1)) is None
-    html = render(tmp_path, site, edition1)
-    assert '<p class="sunset">Sunset in Tartu that day: 15:33</p>' in html
-    assert "Weather data by Open-Meteo.com" in html  # the credit stays wherever their data is shown
-    for gone in ("until Tuesday", "all week", "grey and wet", "The week's weather"):
-        assert gone not in html, gone
-    bare = render(tmp_path, site, edition1.model_copy(update={"weather": None}))
-    assert "Sunset" not in bare and "Open-Meteo" not in bare
-    assert not hasattr(sky, "tint") and not hasattr(sky, "dateline") and not hasattr(sky, "week_in_words")
+def test_no_weather_anywhere(tmp_path: Path, site: SiteConfig, edition1: Edition) -> None:
+    """Owner, 2026-12-17: no weather on the page at all, neither the week's nor the present."""
+    place = rd.load(READERS, "richard").reader.place
+    html = render(tmp_path, site, edition1, place=place)
+    about = (tmp_path / "out/about/index.html").read_text(encoding="utf-8")
+    for page in (html, about):
+        for gone in ("Open-Meteo", "Sunset in", 'class="now"', 'class="sunset"', "data-sky", "weather now"):
+            assert gone not in page, gone
+    assert not (tmp_path / "out/_worker.js").exists()
+    assert "weather" not in Edition.model_fields
 
 
 # --------------------------------------------------------------------------- the size of the read
@@ -158,9 +153,8 @@ def test_sun_script_is_the_only_script_and_is_wired_by_place(
 def test_sun_script_is_small_and_self_contained() -> None:
     js = SUN_JS
     assert len(gzip.compress(js.encode(), 9)) < 3500
-    # One request, to the site's own /sky.json, and only on a page that asks for it (data-sky).
-    assert js.count("fetch(") == 1 and 'root.fetch("/sky.json"' in js
-    assert 'el.getAttribute("data-sky") === "/sky.json"' in js
+    # It asks nothing of anyone: no weather (owner, 2026-12-17).
+    assert "fetch(" not in js and "sky.json" not in js and "data-sky" not in js
     for banned in (
         "XMLHttpRequest",
         "import ",
@@ -214,15 +208,26 @@ def test_sun_maths_for_tartu() -> None:
     assert -8 < summer_night < -5  # a white night: dark by the rule, but only just below the horizon
 
 
-def test_sun_maths_agrees_with_the_weeks_sunrise_and_sunset(edition1: Edition) -> None:
-    """At the minutes Open-Meteo gives for sunrise and sunset in Tartu, the sun is at the horizon."""
-    assert edition1.weather is not None
+# Sunrise and sunset in Tartu, 20-27 November 2026, as Open-Meteo gave them for edition 1.
+TARTU_SUN = [
+    ("2026-11-20", "08:12", "15:44"),
+    ("2026-11-21", "08:14", "15:42"),
+    ("2026-11-22", "08:16", "15:40"),
+    ("2026-11-23", "08:19", "15:39"),
+    ("2026-11-24", "08:21", "15:37"),
+    ("2026-11-25", "08:23", "15:36"),
+    ("2026-11-26", "08:25", "15:34"),
+    ("2026-11-27", "08:27", "15:33"),
+]
+
+
+def test_sun_maths_agrees_with_the_almanacs_sunrise_and_sunset() -> None:
+    """At the minutes given for sunrise and sunset in Tartu, the sun is at the horizon."""
     tz = dt.timezone(dt.timedelta(hours=2))  # Europe/Tallinn in November
     moments, before, after = [], [], []
-    for d in edition1.weather.days:
-        for clock, sign in ((d.sunrise, 1), (d.sunset, -1)):
-            assert clock
-            t = dt.datetime.combine(d.date, dt.time.fromisoformat(clock), tz)
+    for day, *clocks in TARTU_SUN:
+        for clock, sign in zip(clocks, (1, -1), strict=True):
+            t = dt.datetime.combine(dt.date.fromisoformat(day), dt.time.fromisoformat(clock), tz)
             moments.append(t.isoformat())
             before.append((t - sign * dt.timedelta(minutes=20)).isoformat())  # 20 minutes into the night
             after.append((t + sign * dt.timedelta(minutes=20)).isoformat())  # 20 minutes into the day
@@ -301,17 +306,8 @@ def _contrast(a: str, b: str) -> float:
 
 
 def test_a_fixed_sky_gives_a_fixed_paper() -> None:
-    """The same sun and weather always give the same colours (these are the values of 2026-11-29)."""
-    noon, overcast, sunset, rain_dusk, snow_night, clear_night = _palettes(
-        [
-            (10, None),
-            (10, {"cloud": 0.9}),
-            (0.5, {"cloud": 0.1}),
-            (-2, {"cloud": 1, "kind": "rain"}),
-            (-20, {"cloud": 1, "kind": "snow"}),
-            (-30, None),
-        ]
-    )
+    """The same sun always gives the same colours (these are the values of 2026-11-29)."""
+    noon, clear_night = _palettes([(10, None), (-30, None)])
     assert noon == {
         "theme": "light",
         "sky": "#8cb8e4",
@@ -320,45 +316,28 @@ def test_a_fixed_sky_gives_a_fixed_paper() -> None:
         "muted": "#464643",
         "rule": "#b9c0c4",
     }
-    assert (overcast["sky"], overcast["paper"]) == ("#b9c6d2", "#e3e6e5")
-    assert (sunset["sky"], sunset["paper"]) == ("#c9a39f", "#e7dfdb")
-    assert (rain_dusk["theme"], rain_dusk["sky"], rain_dusk["paper"]) == ("dark", "#3e424a", "#20232b")
-    assert (snow_night["sky"], snow_night["paper"]) == ("#30333c", "#1b1f26")
     assert (clear_night["sky"], clear_night["paper"]) == ("#090d1c", "#0f121c")
-    # a clear noon is bluer than an overcast one, and both differ from the neutral paper without the script
-    assert noon["paper"] != overcast["paper"] != _tokens("\n:root")["paper"]
+    assert noon["paper"] != _tokens("\n:root")["paper"]
 
 
-def test_weather_that_is_not_known_or_not_sane_is_a_clear_sky() -> None:
+def test_weather_plays_no_part_in_the_colour() -> None:
     clear = _palettes([(10, None)])[0]
-    odd: list[tuple[float, dict[str, object] | None]] = [
-        (10, {}),
-        (10, {"cloud": "lots"}),
-        (10, {"cloud": -3}),
-        (10, {"kind": "frogs"}),
-        (10, {"kind": "cloud"}),
-        (10, {"kind": "constructor"}),
+    weathers: list[tuple[float, dict[str, object] | None]] = [
+        (10, {"cloud": 1}),
+        (10, {"cloud": 1, "kind": "rain"}),
+        (10, {"kind": "snow"}),
     ]
-    assert all(p == clear for p in _palettes(odd))
-    full, over = _palettes([(10, {"cloud": 1}), (10, {"cloud": 7})])
-    assert full == over != clear
-    # rain never falls from a clear sky: it brings its own cloud
-    assert (
-        _palettes([(10, {"cloud": 0, "kind": "rain"})])[0]
-        == _palettes([(10, {"cloud": 0.85, "kind": "rain"})])[0]
-    )
+    assert all(p == clear for p in _palettes(weathers))
 
 
 def test_text_keeps_its_contrast_under_every_sky() -> None:
-    """docs/DESIGN.md: text 7:1 or better, the accent 4.5:1 or better, for every sun height and weather."""
+    """docs/DESIGN.md: text 7:1 or better, the accent 4.5:1 or better, for every sun height."""
     day, night = _tokens("\n:root"), _tokens('\n:root[data-theme="dark"]')
     cases: list[tuple[float, dict[str, object] | None]] = []
     for half_degrees in range(-60, 131):  # the sun from 30 below the horizon to 65 above, every half degree
-        for cloud in (0, 0.25, 0.5, 0.75, 1):
-            for kind in (None, "rain", "snow", "fog"):
-                cases.append((half_degrees / 2, {"cloud": cloud, "kind": kind}))
+        cases.append((half_degrees / 2, None))
     got = _palettes(cases)
-    assert len(got) == 3820
+    assert len(got) == 191
     for (elev, weather), p in zip(cases, got, strict=True):
         ed = night if p["theme"] == "dark" else day
         assert p["theme"] == ("dark" if elev < -0.833 else "light")
@@ -513,137 +492,3 @@ def test_cover_weighs_at_most_150_kb_with_its_fonts(
     html = (out / "index.html").read_text(encoding="utf-8")
     assert "<strong" not in html
     assert ".size b{font-family:var(--display)" in CSS and ".why b" in CSS
-
-
-# --------------------------------------------------------------------------- the weather now (step 3)
-
-
-def test_the_weather_line_is_about_now() -> None:
-    path = json.dumps(str(STATIC / "sun.js"))
-    cases = [
-        {"place": "Tartu", "words": "overcast", "temp": 2.4, "cloud": 0.9},
-        {"place": "Tartu", "words": "snow", "temp": -3.6, "cloud": 1},
-        {"place": "Tartu", "words": "clear", "temp": -0.4, "cloud": 0},
-        {"place": "Tartu", "words": "clear"},
-        {"error": "no weather"},
-        None,
-    ]
-    got = json.loads(
-        _node(f"const s=require({path});console.log(JSON.stringify({json.dumps(cases)}.map(s.nowLine)))")
-    )
-    assert got == [
-        "Tartu \u00b7 overcast, 2\u00a0\u00b0C",
-        "Tartu \u00b7 snow, \u22124\u00a0\u00b0C",
-        "Tartu \u00b7 clear, 0\u00a0\u00b0C",
-        None,
-        None,
-        None,
-    ]
-
-
-def test_the_page_asks_the_site_once_and_greys_for_the_weather() -> None:
-    """In a page with data-sky: one request to /sky.json; its answer re-colours and fills the line."""
-    page = (
-        "const src=require('fs').readFileSync(PATH,'utf8');"
-        "async function run(sky,answer){const a={'data-lat':'58.38','data-lon':'26.73'};if(sky)a['data-sky']=sky;"  # noqa: E501 - a line of the script under test
-        "const st={};const asked=[];const line={textContent:'',hidden:true};"
-        "const el={getAttribute:k=>k in a?a[k]:null,setAttribute:(k,v)=>{a[k]=v},style:{setProperty:(k,v)=>{st[k]=v}}};"  # noqa: E501 - a line of the script under test
-        "const doc={documentElement:el,querySelectorAll:()=>[line]};"
-        "const fetch=(u,o)=>{asked.push(u);return Promise.resolve({ok:answer!==null,json:()=>Promise.resolve(answer)})};"  # noqa: E501 - a line of the script under test
-        "const RealDate=Date;const D=class extends RealDate{static now(){return RealDate.parse('2026-11-27T10:00:00Z')}};"  # noqa: E501 - a line of the script under test
-        "const first={};new Function('window','Date','module',src)({document:doc,fetch:(u,o)=>{Object.assign(first,st);return fetch(u,o)}},D,undefined);"  # noqa: E501 - a line of the script under test
-        "await new Promise(r=>setTimeout(r,20));return {asked,first:first['--paper']||st['--paper'],paper:st['--paper'],line:line.hidden?null:line.textContent}}"  # noqa: E501 - a line of the script under test
-        "(async()=>{const w={place:'Tartu',words:'rain',temp:3,cloud:1,kind:'rain'};"
-        "console.log(JSON.stringify([await run('/sky.json',w),await run('/sky.json',null),await run(null,w),await run('https://elsewhere.example/x',w)]))})()"  # noqa: E501 - a line of the script under test
-    ).replace("PATH", json.dumps(str(STATIC / "sun.js")))
-    live, failed, public, odd = json.loads(_node(page))
-    assert live["asked"] == ["/sky.json"] and live["line"] == "Tartu \u00b7 rain, 3\u00a0\u00b0C"
-    assert live["paper"] != live["first"], "rain greys the clear-sky paper"
-    assert failed["asked"] == ["/sky.json"] and failed["line"] is None and failed["paper"] == failed["first"]
-    assert public["asked"] == [] and odd["asked"] == [], "the public paper and any other address ask nothing"
-
-
-def test_the_private_build_ships_the_sky_worker_for_the_readers_place_only(
-    tmp_path: Path, site: SiteConfig, edition1: Edition
-) -> None:
-    from timeleaf.build.render import sky_worker
-    from timeleaf.models import Place
-
-    place = rd.load(READERS, "richard").reader.place
-    assert place is not None
-    render(tmp_path, site, edition1, place=place, library=tmp_path / "no-library")
-    worker = (tmp_path / "out/_worker.js").read_text(encoding="utf-8")
-    assert 'const PLACE = { name: "Tartu", latitude: 58.38, longitude: 26.73 };' in worker
-    assert "__" not in worker.replace("__proto__", "")
-    assert 'const USER_AGENT = "timeleaf/' in worker and "Mozilla" not in worker
-    # one fixed place: nothing from the request chooses where the weather is asked for
-    assert worker.count("api.open-meteo.com") == 1 and "searchParams" not in worker
-    assert 'if (url.pathname !== "/sky.json") return env.ASSETS.fetch(request);' in worker
-    assert 'redirect: "manual"' in worker and "console." not in worker
-    cover = (tmp_path / "out/index.html").read_text(encoding="utf-8")
-    assert 'data-sky="/sky.json"' in cover and '<p class="now" hidden></p>' in cover
-    assert "The weather now and the sunset time for Tartu" in cover
-    # the public build, and a private build without a place, ship no worker and ask for no weather
-    public = render(tmp_path, site, edition1, place=place)
-    assert not (tmp_path / "out/_worker.js").exists()
-    assert "data-sky" not in public and 'class="now"' not in public
-    render(tmp_path, site, edition1, library=tmp_path / "no-library")
-    assert not (tmp_path / "out/_worker.js").exists()
-    with pytest.raises(ValueError, match="cannot be written"):
-        sky_worker(Place(name='Tar"tu', latitude=1, longitude=2, timezone="UTC"))
-
-
-def test_the_sky_worker_describes_the_weather(tmp_path: Path) -> None:
-    """Run the worker under node with a made-up Open-Meteo answer and no network."""
-    from timeleaf.build.render import sky_worker
-    from timeleaf.models import Place
-
-    js = sky_worker(Place(name="Tartu", latitude=58.378, longitude=26.729, timezone="Europe/Tallinn"))
-    mod = tmp_path / "worker.mjs"
-    mod.write_text(js, encoding="utf-8")
-    script = (
-        "const store=new Map();globalThis.caches={default:{match:async k=>store.get(k.url)?.clone(),put:async(k,v)=>{store.set(k.url,v)}}};"  # noqa: E501 - a line of the script under test
-        "const asked=[];const answers=JSON.parse(process.argv[1]);"
-        "globalThis.fetch=async(u,o)=>{asked.push([String(u),o.headers['User-Agent']]);const a=answers.shift();"  # noqa: E501 - a line of the script under test
-        "return new Response(JSON.stringify(a.body),{status:a.status})};"
-        "const w=(await import(process.argv[2])).default;"
-        "const env={ASSETS:{fetch:async r=>new Response('asset '+new URL(r.url).pathname)}};const ctx={waitUntil:p=>p};"  # noqa: E501 - a line of the script under test
-        "const out=[];for(const p of ['/sky.json','/sky.json','/','/sky.json?lat=0']){"
-        "const r=await w.fetch(new Request('https://timeleaf.pages.dev'+p),env,ctx);out.push([r.status,await r.text()]);store.clear()}"  # noqa: E501 - a line of the script under test
-        "console.log(JSON.stringify({out,asked}))"
-    )
-    answers = [
-        {"status": 200, "body": {"current": {"temperature_2m": 1.6, "cloud_cover": 96, "weather_code": 3}}},
-        {
-            "status": 200,
-            "body": {"current": {"temperature_2m": -2.2, "cloud_cover": 100, "weather_code": 73}},
-        },
-        {"status": 500, "body": {}},
-    ]
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("node is not installed")
-    r = subprocess.run(
-        [node, "--input-type=module", "-e", script, json.dumps(answers), mod.as_uri()],
-        capture_output=True,
-        text=True,
-        timeout=30,
-        check=False,
-    )
-    assert r.returncode == 0, r.stderr
-    got = json.loads(r.stdout)
-    (s1, b1), (s2, b2), (s3, b3), (s4, b4) = got["out"]
-    assert (s1, json.loads(b1)) == (
-        200,
-        {"place": "Tartu", "cloud": 0.96, "kind": None, "words": "overcast", "temp": 2},
-    )
-    assert (s2, json.loads(b2)) == (
-        200,
-        {"place": "Tartu", "cloud": 1, "kind": "snow", "words": "snow", "temp": -2},
-    )
-    assert (s3, b3) == (200, "asset /")
-    assert s4 == 503 and json.loads(b4) == {"error": "no weather"}
-    assert len(got["asked"]) == 3
-    for url, ua in got["asked"]:
-        assert url.startswith("https://api.open-meteo.com/v1/forecast?latitude=58.38&longitude=26.73&")
-        assert ua.startswith("timeleaf/")

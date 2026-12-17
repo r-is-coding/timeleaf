@@ -1,9 +1,9 @@
 # Design: plain paper, live sky
 
-**Status:** Proposal [0008](proposals/0008-plain-paper-live-sky.md) implemented 2026-11-30 (decisions in [DECISIONS.md](proposals/DECISIONS.md), round 4): the drawings are gone, the paper follows the sun, and on the private paper the live weather greys it and is told in one line. Replaces "Skyline" (proposal 0004), keeping its type and its usability rules.
+**Status:** Proposal [0008](proposals/0008-plain-paper-live-sky.md) implemented 2026-11-30 (decisions in [DECISIONS.md](proposals/DECISIONS.md), round 4): the drawings are gone and the paper follows the sun. On 2026-12-17 the owner removed the weather altogether: no weather line, no weather colour, no stored weather. Replaces "Skyline" (proposal 0004), keeping its type and its usability rules.
 **Serves:** design values 13–15 and US-1, US-2, US-11, US-12 in [PRINCIPLES.md](PRINCIPLES.md)
 **Research:** [design/research-2026-11.md](design/research-2026-11.md)
-**Lives in:** `src/timeleaf/build/render.py` (lengths and sizes), `src/timeleaf/sky.py` (the sunset line), `src/timeleaf/build/templates/`, `src/timeleaf/build/static/` (`style.css`, `read.css`, `sun.js`), `src/timeleaf/fetch/weather.py`
+**Lives in:** `src/timeleaf/build/render.py` (lengths and sizes), `src/timeleaf/build/templates/`, `src/timeleaf/build/static/` (`style.css`, `read.css`, `sun.js`)
 
 ## The principle
 
@@ -28,9 +28,7 @@ Lengths are real: counted from the captured text where there is one, else the re
 3. sets `data-theme="dark"` when the sun is more than 0.833° below the horizon (sunrise and sunset by the standard definition), else `"light"`;
 4. works out the colour of the sky (`skyColour`) and sets five colours on `<html>`: `--sky`, `--paper`, `--wash`, `--muted`, `--rule`.
 
-5. on the private paper only (`<html data-sky="/sky.json">`), asks the site's own `/sky.json` once; when the answer comes, it works out the palette again with the weather and fills the masthead's line (`.now`), "Tartu · overcast, 2 °C".
-
-It stores nothing and asks no other site. On the public paper it makes no request at all.
+It stores nothing and makes no request at all.
 
 **The colour of the sky** is the clear-sky colour for the sun's height, between ten fixed points:
 
@@ -38,7 +36,7 @@ It stores nothing and asks no other site. On the public paper it makes no reques
 |---|---|---|---|---|---|---|---|---|---|---|
 | Sky | `#090d1c` | `#0e142c` | `#202a52` | `#4e4a78` | `#b08ca0` | `#e2b8a0` | `#bacee4` | `#8cb8e4` | `#629ee0` | `#5092de` |
 
-and then, when the weather is known, pulled toward grey: by cloud cover (toward `#c4c9ce` by day, `#22252c` by night), and further by rain (`#808a93` / `#181b21`), snow (`#e4e8ec` / `#3a3e48`) or fog (`#d0d2d0` / `#2e3034`). On the public paper, and until `/sky.json` answers, the sky is the clear one for that hour; the paper then shifts once to the weather's colour, a moment after the page appears.
+Weather plays no part.
 
 **The paper** is the edition's own paper mixed with a share of that colour: 20% by day, 32% at night ("clear to see", the owner's choice, Q24). The share is lowered for any sky where it would bring the text under 7.5:1 or the accent under 4.6:1. `--muted` is then the lightest ink that still reads at 7.1:1 on that paper, `--rule` and `--wash` are the paper moved a little toward the ink.
 
@@ -47,15 +45,9 @@ and then, when the weather is known, pulled toward grey: by cloud cover (toward 
 - The script is a blocking `<script src>` in `<head>`, so a page is never first painted in the wrong edition or on the wrong paper.
 - The Content-Security-Policy is `script-src 'self'`; the colours are set through the style object, which `style-src 'self'` allows.
 - **With scripts off**, or for a reader without a `place` (no script is emitted), the page is on the neutral paper and follows the device's setting through `prefers-color-scheme`. Value 13's "works without JavaScript" holds.
-- Tests run the script under `node`: the sun for Tartu at fixed instants and at the sunrise and sunset minutes stored in edition 1; fixed skies give fixed colours; and 3,820 combinations of sun height, cloud, rain, snow and fog all keep their contrast.
+- Tests run the script under `node`: the sun for Tartu at fixed instants and at the almanac's sunrise and sunset minutes for 20–27 November 2026; fixed sun heights give fixed colours; and every half degree of sun height from −30° to 65° keeps its contrast.
 
 This is the one exception to value 14's "nothing that moves unless the reader moves it": the thing that moves is the sky. It is read once, when the page opens.
-
-**The weather in words.** One line about the present (Q26), under the paper's name: "Tartu · overcast, 2 °C". The words come from the WMO weather code and cloud cover: clear, some cloud, overcast, fog, drizzle, rain, snow, thunder. Without an answer from `/sky.json` the line stays hidden. The sentence about the week is gone.
-
-**`/sky.json`.** `timeleaf build --private` writes `_private/_worker.js` from `build/sky_worker.js` with the reader's place in it. Every request except `/sky.json` goes to the site's files unchanged. `/sky.json` asks Open-Meteo for the current temperature, cloud cover and weather code at that one place (the page cannot choose another), keeps the answer for 15 minutes in Cloudflare's cache, and returns `{place, cloud, kind, words, temp}`, or 503. Cloudflare Access stands in front of it like every other address, and the deploy's outside check asks `/sky.json` too.
-
-**What is left of the stored weather.** Each edition file still holds its week's weather (fetched from Open-Meteo when it was made). Only one thing is shown from it: "Sunset in Tartu that day: 15:33" at the end of the edition, with the credit "Weather data by Open-Meteo.com" in the colophon (CC BY 4.0 requires it wherever the data is shown).
 
 ## Tokens
 
@@ -92,7 +84,7 @@ All sizes are in rem (1rem = the reader's browser setting, normally 16 px). Noth
 | Headline | 1.4375rem (23 px) | same | Fraunces 600, line-height 1.15 | Item headlines (`h3`); "That is all for this week." is 1.375rem |
 | **Body** | **1.1875rem (19 px)** | **1.25rem (20 px); 1.3125rem (21 px) for articles** | Source Serif 4 400, **line-height 1.5** | Everything you read |
 | Index row | 1.0625rem (17 px) | same | Source Serif 4, line-height 1.3 | Headlines in the index |
-| Small | .9375rem–1rem (15–16 px) | same | Source Serif 4, `--muted` | Dateline, sources, why-lines, sunset, colophon |
+| Small | .9375rem–1rem (15–16 px) | same | Source Serif 4, `--muted` | Dateline, sources, why-lines, colophon |
 | Label | .875rem (14 px), capitals, tracking .08em | same | Fraunces 600 | Kickers, section names, navigation |
 
 Reading typography follows the research (section 2): a measure of `66ch` (`--measure`), body 18–20 px on phones and 20–22 px on wide screens, line height 1.5, ragged right (never justified), space between paragraphs (.75em, so paragraph spacing is 1.5 times the line spacing) and no indents. Headlines use `text-wrap: balance`; running text uses `text-wrap: pretty` and `hyphens: auto` (the page has a `lang`). All three degrade to ordinary wrapping.
@@ -119,7 +111,7 @@ Breakpoints: 600 px (the weekday joins the date), 720 px (larger type, index in 
 - **Index** (`nav`, labelled "In this edition" by a heading only screen readers get). Section names over rows; each row is one link at least 52 px tall holding the piece's headline and minutes. Two columns from 720 px. In the public build a row jumps to the piece's summary on the page; in the private build it opens the piece when it was captured.
 - **Sections and items.** The five-minute layer: every piece's summary, on the page. A section opens with its name as a label under a 2 px rule and its note in italic. An item has its orientation ("Policy desk · 6 of 17"), kicker, headline, source and reading time, summary, further links and why-line. A small drawn arrow marks a headline that leaves the paper.
 - **Why-line.** "Why it is here": italic, muted, behind a 2 px accent rule.
-- **The end.** "That is all for this week." and the day's sunset, centred. Then the colophon (what was checked, what the edition cannot see, how it was made, the sunset's credit) and the pager.
+- **The end.** "That is all for this week.", centred. Then the colophon (what was checked, what the edition cannot see, how it was made) and the pager.
 - **Article page** (`read.html.j2`, `static/read.css`; private build only, [ADR 0005](adr/0005-private-reading-room.md)). A line with the way back to the index and "section · 6 of 17 · minutes"; then kicker, the piece's own title as `h1`, subtitle, byline (author · publication · date), why-line; the article as `.prose` with its pictures; "Original on <host>" in small type (and, for paid posts, "The rest is for paying subscribers of …"); two cards for the previous and next piece with their reading times, the next one filled; and "11 pieces left · about 2 h 20 min", or "That is all for this week." after the last piece. A failed capture shows the paper's summary and a link out instead of the article.
 - **Inner pages** (archive, about, 404). A small title under the label, then the same reading column.
 
@@ -146,7 +138,7 @@ These are not negotiable. When a design idea breaks one, the idea goes.
 - **Drawings of any kind.** The skyline of proposal 0004 (a spire per piece, the week's weather as strips, hairlines and dots) read as a bar chart. Words say the same.
 - **Anything sticky.** The line above an article stays at the top of the page; it never covers or follows the text.
 - **A camera.** The literal sky from a webcam was considered and left out: at night it sees street lamps, every reader's city would need one, and nobody would notice when it broke.
-- **Asking a weather service from the browser.** The live weather comes through the site's own address, so the browser still contacts nothing else.
+- **Weather of any kind** (owner, 2026-12-17), and so any request to a weather service.
 - **Storing what was read.** Read marks are the browser's own; Timeleaf never learns them, so they do not follow a reader from phone to laptop.
 - **A typeface change.** Fraunces and Source Serif 4 stay (decision Q13); only the masthead shrank.
 - **An edition's own week.** Every page shows the sky of the moment it is opened, old editions too.

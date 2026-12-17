@@ -22,7 +22,6 @@ uv run timeleaf build && uv run timeleaf serve     # http://127.0.0.1:8000
 |---|---|
 | `timeleaf fetch -o candidates.json` | Collect the week's candidates (network) |
 | `timeleaf edit candidates.json` | Draft, validate and write an edition with Claude (`--dry-run` estimates the cost) |
-| `timeleaf weather [EDITION]` | Fetch the week's weather over the reader's city (one Open-Meteo request) and store it in the edition file. `edit` does this for new editions; a failure never blocks an edition |
 | `timeleaf validate [FILES] [--candidates C]` | Schema + editorial rules + the reader's sections (+ URL provenance, friends and the source cap with candidates) |
 | `timeleaf build` / `serve` | Render `_site/` (the public paper) / serve it locally |
 | `timeleaf capture [EDITION]` | Save the full text and pictures of an edition's pieces into `readers/<id>/library/` (private, git-ignored) |
@@ -32,7 +31,7 @@ uv run timeleaf build && uv run timeleaf serve     # http://127.0.0.1:8000
 | `timeleaf reader list` / `check [ID]` | Who has a paper / is their folder complete and valid |
 | `timeleaf reader add ID --paper-name NAME` / `remove ID` | Scaffold a reader's folder / delete it |
 
-`fetch`, `edit`, `weather`, `validate`, `capture`, `build` and `canary` take `--reader ID`. Without it they use the only reader, or `primary_reader` in `config/site.json`.
+`fetch`, `edit`, `validate`, `capture`, `build` and `canary` take `--reader ID`. Without it they use the only reader, or `primary_reader` in `config/site.json`.
 
 ## Layout
 
@@ -42,7 +41,7 @@ readers/<id>/      everything about one reader: reader.json (paper name, city, s
                    editions/ (one JSON file per edition: the source of truth),
                    library/ (captured full texts for the reading room; git-ignored, see docs/adr/0005)
 config/site.json   the site: domain, indexing, feedback form, primary_reader
-src/timeleaf/      fetch/ (candidates, weather) · edit/ (prompt.md + Claude call) · validate.py · blind.py · readers.py · sky.py (the sunset line) · capture/ (reading room) · build/ (Jinja templates, CSS, fonts, sun.js)
+src/timeleaf/      fetch/ (candidates) · edit/ (prompt.md + Claude call) · validate.py · blind.py · readers.py · capture/ (reading room) · build/ (Jinja templates, CSS, fonts, sun.js)
 tests/             no network; fixtures (an invented second reader) + golden snapshot of edition 1
 docs/              PRINCIPLES.md · PLAN.md · runbook.md · onboarding.md · proposals/ · adr/ · schemas/
 prototype/         the original scripts, frozen for reference

@@ -85,8 +85,14 @@ Consequences:
 2. **An edition no longer keeps its week's sky.** Every page shows the sky of the moment it is opened. The weather stored in old edition files is no longer drawn.
 3. **Value 14's exception** is reworded from the sun to the sky: colour and weather line are set once when a page opens.
 
+## Round 5: hosting, weather and the editor (owner, 2026-12-17)
+
+1. **Editions are drafted by hand in Claude Code**, not by the API editor, for now. No `ANTHROPIC_API_KEY` is needed. The owner allows those editions to go straight to `main`.
+2. **The paper stays public on GitHub Pages.** Going private (proposal 0005, runbook stage C) is skipped. The private Cloudflare copy is switched off: its deploy workflow is disabled.
+3. **No weather at all.** The present-weather line, the weather colour, the stored weekly weather and the sunset line are removed. Day and night, and the clear-sky colour, still follow the sun. This replaces 0008's weather parts and proposal 0009 part B.
+4. **Proposals 0009 (parts A and C) and 0010 are accepted for building without a separate review**, with these choices: 0009 A option 1 (rituals only), 0009 C option 1 (Reader View, on the About page), 0010 A and B now, 0010 C1 (X second-hand) now, 0010 D (PauseAI's channels) not while the paper is public.
+
 ## What needs the owner
 
 - The three Cloudflare steps in proposal 0005 (Account ID, API token, Zero Trust), the three `gh secret set` commands (the third, `READER_EMAILS`, is the login email).
-- Add `ANTHROPIC_API_KEY` (still pending; the editor has never run live).
 - Send the questionnaire to the friend once it exists (`docs/onboarding.md`).

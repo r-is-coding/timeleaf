@@ -38,8 +38,7 @@ To skip a week, close the PR without merging.
 | Pass on the reader's feedback | Add it at the top of `readers/<id>/notes.md`, dated, in their words. The editor reads it every week |
 | Change who the reader is or what they want | Edit `readers/<id>/profile.md` |
 | Change a paper's name, sections or cost cap | Edit `readers/<id>/reader.json` |
-| Set or change a reader's city | Edit `place` in `readers/<id>/reader.json` (name, latitude, longitude, IANA time zone); see *Weather and the sun* |
-| Add the weather to an edition that has none | `uv run timeleaf weather [--reader <id>] [readers/<id>/editions/DATE.json]`, then commit the edition file |
+| Set or change a reader's city | Edit `place` in `readers/<id>/reader.json` (name, latitude, longitude, IANA time zone); see *The sun* |
 | Change the editor's instructions for everyone | Edit `src/timeleaf/edit/prompt.md` in a PR; see *Changing the prompt* |
 | Hide the site from search engines | Set `"indexable": false` in `config/site.json` |
 | Turn on the feedback form | Create a Formspree form, set `"feedback_form_action": "https://formspree.io/f/<id>"` in `config/site.json` |
@@ -259,19 +258,10 @@ Only after stage C has held for a day. Each step is its own pull request or comm
 
 **An address answered without a login** (*Check the lock from outside, after uploading* failed, or `verify` printed `served without a login`): take the paper down first, ask why second. The workflow has already tried to delete the new deployment and says in its log whether it could. Whatever it says: if timeleaf.ee points at the project, undo C3; then delete the Pages project as above; then delete `CLOUDFLARE_API_TOKEN` (`gh secret delete`) so nothing is uploaded again until the cause is known.
 
-## Weather and the sun
+## The sun
 
-The paper takes its colour from the sky over the reader's city at the moment a page is opened, and its day or night edition from the sun ([DESIGN.md](DESIGN.md), *The sky*). The week's weather is still stored with each edition; only the sunset of the edition's day is shown from it. The city is `place` in the reader's `reader.json`.
+There is no weather anywhere in the paper (owner, 2026-12-17): no weekly weather in the edition files, no weather line, no weather colour, and no request to any weather service. Only the sun is used. The city is `place` in the reader's `reader.json`.
 
-```bash
-uv run timeleaf weather [--reader <id>] [readers/<id>/editions/DATE.json]   # default: the latest edition
-```
-
-- **What it does.** One request to Open-Meteo's forecast API for the edition's day and the seven before it, in the place's time zone. Each day becomes one of four states (clear, cloudy, rain, snow) and is stored in the edition file under `weather`, with temperatures, precipitation, sunshine hours, sunrise and sunset. `timeleaf edit` does the same for every new edition of a reader who has a `place`.
-- **It never blocks an edition.** If the request fails for any reason, the command says so, exits 0 and leaves the file alone; `edit` writes the edition without weather. Such an edition has no sunset line. Run `timeleaf weather` later to add it; it reaches about 90 days back.
-- **The build needs no network.** The sunset line comes from the edition file; the colour is worked out in the reader's browser.
-- **The weather now** (private paper only): `/sky.json`, the private site's one function (`build/sky_worker.js`, written into `_private/_worker.js` with the reader's place). To check it, log in and open `https://timeleaf.pages.dev/sky.json`: it shows place, cloud, kind, words and temperature, or `{"error": "no weather"}` (HTTP 503) when Open-Meteo did not answer; the paper then keeps the clear-sky colour and shows no weather line.
-- **Credit.** The data is CC BY 4.0: the colophon links "Weather data by Open-Meteo.com". Keep that link wherever the weather is shown.
 - **Day, night and colour.** `static/sun.js`, the site's only script, sets the day or night edition and the paper's colour from the sun's position over `place` (rounded to two decimals in the page). A reader without a `place` gets no script, and their pages follow the device's light or dark setting. If you change the script, `tests/test_sky.py` checks its maths, its colours and their contrast with `node` (the tests are skipped where `node` is missing).
 
 ## Changing what an edition "cannot see"

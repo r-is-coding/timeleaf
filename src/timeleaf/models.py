@@ -232,32 +232,6 @@ class Colophon(_Model):
     cost_usd: float | None = None
 
 
-WeatherState = Literal["clear", "cloudy", "rain", "snow"]
-ClockTime = Annotated[str, Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")]
-
-
-class DayWeather(_Model):
-    """One day of the week's sky over the reader's city, quantised to one of four states."""
-
-    date: dt.date
-    state: WeatherState
-    temp_min: float | None = Field(default=None, description="°C")
-    temp_max: float | None = Field(default=None, description="°C")
-    precipitation_mm: float = Field(default=0, ge=0)
-    sunshine_hours: float = Field(default=0, ge=0, le=24)
-    sunrise: ClockTime | None = Field(default=None, description="Local time HH:MM; none in polar night")
-    sunset: ClockTime | None = Field(default=None, description="Local time HH:MM; none in polar day")
-
-
-class Weather(_Model):
-    """The week's weather, fetched once when the edition is made (timeleaf.fetch.weather) and kept."""
-
-    place: str = Field(min_length=1, description="The city's name, as in the reader's place")
-    days: list[DayWeather] = Field(min_length=7, max_length=8, description="Oldest first")
-    dominant: WeatherState = Field(description="The most common state; it picks the paper's tint")
-    source: Literal["open-meteo"] = "open-meteo"
-
-
 class Edition(_Model):
     schema_version: Literal[1] = 1
     number: int
@@ -266,9 +240,6 @@ class Edition(_Model):
     lede: str
     sections: list[Section]
     colophon: Colophon
-    weather: Weather | None = Field(
-        default=None, description="Optional: an edition without it has the neutral tint and no sky"
-    )
 
     @property
     def item_count(self) -> int:
