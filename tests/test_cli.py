@@ -209,7 +209,13 @@ def _mock_network(monkeypatch: pytest.MonkeyPatch, fail: set[str] | None = None)
 
 
 def test_fetch_command(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.conftest import NOW
+    from timeleaf.fetch import collect as collect_mod
+
     _mock_network(monkeypatch)
+    real = collect_mod.collect
+    # the fixture posts are from November 2026: run as if it were the week they were fetched
+    monkeypatch.setattr(collect_mod, "collect", lambda *a, **kw: real(*a, **{**kw, "now": NOW}))
     out = tmp_path / "c.json"
     r = runner.invoke(app, ["fetch", "-o", str(out), "--readers", str(FIXTURE_READERS)])
     assert r.exit_code == 0, r.output

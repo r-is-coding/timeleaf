@@ -1,14 +1,13 @@
 """Render every edition into a static site (ADR 0001, 0002).
 
 The build is deterministic and idempotent: same inputs, same bytes out. It never uses the network:
-the week's weather is in the edition file, and lengths come from the edition or the library.
+lengths come from the edition or the library.
 """
 
 from __future__ import annotations
 
 import datetime as dt
 import hashlib
-import json
 import math
 import re
 import shutil
@@ -21,14 +20,12 @@ from jinja2 import Environment, PackageLoader, StrictUndefined
 from markupsafe import Markup, escape
 from pydantic import BaseModel, ConfigDict
 
-from timeleaf import sky
 from timeleaf.capture import load_captures
 from timeleaf.capture.sanitise import clean_local
 from timeleaf.models import Capture, Edition, Item, Place, Section
 
 STATIC = Path(__file__).parent / "static"
 READ_CSS = "read.css"  # reading-room styles: only in the private build
-SKY_WORKER = Path(__file__).parent / "sky_worker.js"  # /sky.json: only in a private build with a place
 SUN_JS = "sun.js"  # the one script: day or night edition by the sun over the reader's city
 MARKER = ".timeleaf-build"
 WORDS_PER_MINUTE = 230
@@ -334,10 +331,9 @@ def _write_reading_room(
 
 
 def _cover(e: Edition, c: Contents, read: dict[int, str]) -> dict[str, object]:
-    """Everything the edition page shows that is worked out from lengths and the stored weather."""
+    """Everything the edition page shows that is worked out from lengths."""
     return {
         "c": c,
-        "sunset": sky.sunset_line(e.weather, e.date) if e.weather else None,
         "size_line": size_line(c),
         "here_line": here_line(c),
         "hrefs": {x.n: read.get(x.n, f"#{x.anchor}") for x in c.entries},
@@ -353,25 +349,6 @@ def _feed_html(e: Edition) -> str:
             parts.append(f"<li>{title}</li>")
         parts.append("</ul>")
     return "".join(parts)
-
-
-def sky_worker(place: Place) -> str:
-    """The private paper's ``_worker.js``: the site's files, plus /sky.json for ``place`` (proposal 0008)."""
-    from timeleaf.fetch.http import HONEST_UA
-
-    name = json.dumps(place.name)[1:-1]
-    if '"' in place.name or "\\" in name or "__" in place.name:
-        raise ValueError(f"place name cannot be written into the sky worker: {place.name!r}")
-    js = SKY_WORKER.read_text(encoding="utf-8").replace("\r\n", "\n")
-    for mark, value in (
-        ("__NAME__", name),
-        ("__LAT__", f"{place.latitude:.2f}"),
-        ("__LON__", f"{place.longitude:.2f}"),
-        ("__USER_AGENT__", HONEST_UA),
-    ):
-        assert js.count(mark) == 1, mark
-        js = js.replace(mark, value)
-    return js
 
 
 def _prepare_out(out: Path) -> None:
@@ -429,8 +406,6 @@ def build(
     }
     if private:
         common["rv"] = _version(READ_CSS)
-    if private and place is not None:
-        (out / "_worker.js").write_text(sky_worker(place), encoding="utf-8", newline="\n")
     pages: list[Page] = []
     covers: dict[dt.date, dict[str, object]] = {}
 

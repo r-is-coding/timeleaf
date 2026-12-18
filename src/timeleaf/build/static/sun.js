@@ -1,9 +1,8 @@
 /* Timeleaf: the day or night edition, and the colour of the paper, by the real sky over the reader's
    city (docs/DESIGN.md, "The sky"). The only script on the site. It reads two numbers from
    <html data-lat data-lon>, works out where the sun is right now, sets data-theme, and mixes a share of
-   the sky's colour into the paper. On the private paper (<html data-sky>) it then asks the site's own
-   /sky.json, once, for the weather now: the colour greys for cloud, rain, snow or fog, and one line
-   says what the sky is doing. It stores nothing and asks no other site.
+   the colour of a clear sky at that sun height into the paper. Weather plays no part (owner,
+   2026-12-17). It stores nothing and asks no site anything.
    Without it the page is on neutral paper and follows the device's light or dark setting. */
 (function (root) {
   "use strict";
@@ -39,13 +38,6 @@
     [-18, [9, 13, 28]], [-12, [14, 20, 44]], [-6, [32, 42, 82]], [-3, [78, 74, 120]], [-0.8, [176, 140, 160]],
     [1.5, [226, 184, 160]], [4, [186, 206, 228]], [10, [140, 184, 228]], [30, [98, 158, 224]], [60, [80, 146, 222]]
   ];
-  /* What cloud, rain, snow and fog turn the sky into, by night and by day, and how far. */
-  var VEIL = {
-    cloud: [[34, 37, 44], [196, 201, 206], 0.92],
-    rain: [[24, 27, 33], [128, 138, 147], 0.6],
-    snow: [[58, 62, 72], [228, 232, 236], 0.6],
-    fog: [[46, 48, 52], [208, 210, 208], 0.75]
-  };
   /* The two editions' own colours, as in style.css, and the share of sky their paper takes. */
   var EDITIONS = {
     light: { paper: [238, 238, 234], ink: [23, 20, 15], accent: [185, 45, 20], share: 0.2 },
@@ -54,10 +46,6 @@
 
   function mix(a, b, k) {
     return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
-  }
-  function smooth(a, b, x) {
-    var t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-    return t * t * (3 - 2 * t);
   }
   function clearSky(elev) {
     var i;
@@ -70,21 +58,9 @@
     return CLEAR[CLEAR.length - 1][1];
   }
 
-  /* The colour of the sky, [r, g, b], for the sun's elevation and the weather, if it is known:
-     { cloud: 0 to 1, kind: "rain" | "snow" | "fog" | anything else }. No weather means a clear sky. */
-  function skyColour(elev, weather) {
-    var day = smooth(-6, 6, elev);
-    var k = weather && weather.kind;
-    var kind = k === "rain" || k === "snow" || k === "fog" ? k : null;
-    var cloud = weather && isFinite(weather.cloud) ? Math.min(1, Math.max(0, weather.cloud)) : 0;
-    var v = VEIL.cloud;
-    if (kind) cloud = Math.max(cloud, 0.85); /* it does not rain from a clear sky */
-    var c = mix(clearSky(elev), mix(v[0], v[1], day), Math.pow(cloud, 1.3) * v[2]);
-    if (kind) {
-      v = VEIL[kind];
-      c = mix(c, mix(v[0], v[1], day), v[2]);
-    }
-    return c;
+  /* The colour of the sky, [r, g, b], for the sun's elevation: always a clear sky. */
+  function skyColour(elev) {
+    return clearSky(elev);
   }
 
   function luminance(c) {
@@ -107,9 +83,9 @@
   /* Everything the page wears for one sky. The paper takes the edition's share of the sky's colour,
      less wherever that would bring the text under 7.5 to 1 or the accent under 4.6 to 1 (WCAG asks
      7 and 4.5). The muted ink is then the lightest one that still reads at 7.1 to 1. */
-  function palette(elev, weather) {
+  function palette(elev) {
     var theme = elev < HORIZON ? "dark" : "light";
-    var ed = EDITIONS[theme], sky = skyColour(elev, weather);
+    var ed = EDITIONS[theme], sky = skyColour(elev);
     var share = ed.share, paper, wash, muted, t, w, i;
     for (i = 0; i < 24; i++) {
       paper = mix(ed.paper, sky, share);
@@ -143,13 +119,6 @@
       skyColour: skyColour, palette: palette, contrast: contrast, EDITIONS: EDITIONS
     };
   }
-  /* "Tartu · overcast, 2 °C", from /sky.json's answer; null when it is not usable. */
-  function nowLine(w) {
-    if (!w || typeof w.place !== "string" || typeof w.words !== "string" || !isFinite(w.temp)) return null;
-    var t = Math.round(w.temp);
-    return w.place + " \u00b7 " + w.words + ", " + (t < 0 ? "\u2212" + -t : t) + "\u00a0\u00b0C";
-  }
-
   function wear(el, p) {
     el.setAttribute("data-theme", p.theme);
     if (el.style && el.style.setProperty) {
@@ -161,30 +130,12 @@
     }
   }
 
-  if (typeof module === "object" && module.exports) {
-    module.exports.nowLine = nowLine;
-  }
   if (root && root.document) {
     var doc = root.document, el = doc.documentElement;
     var lat = parseFloat(el.getAttribute("data-lat"));
     var lon = parseFloat(el.getAttribute("data-lon"));
     if (isFinite(lat) && isFinite(lon)) {
-      var elev = sunElevation(lat, lon, Date.now());
-      wear(el, palette(elev));
-      if (el.getAttribute("data-sky") === "/sky.json" && root.fetch) {
-        root.fetch("/sky.json", { credentials: "same-origin" })
-          .then(function (r) { return r.ok ? r.json() : null; })
-          .then(function (w) {
-            if (!w || !isFinite(w.cloud)) return;
-            wear(el, palette(elev, { cloud: w.cloud, kind: w.kind }));
-            var line = nowLine(w), spots = doc.querySelectorAll(".now"), i;
-            for (i = 0; line && i < spots.length; i++) {
-              spots[i].textContent = line;
-              spots[i].hidden = false;
-            }
-          })
-          .catch(function () {});
-      }
+      wear(el, palette(sunElevation(lat, lon, Date.now())));
     }
   }
 })(typeof window === "undefined" ? null : window);
