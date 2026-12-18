@@ -63,9 +63,12 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{
 /* Small phones: tighter tracking and padding so the site name and all three links fit on one line. */
 @media (max-width:400px){.topnav{gap:0}.topnav,.topnav a{letter-spacing:.03em}.topnav a{padding:0 6px}.topnav ul{margin-right:-6px}}
 
-/* Masthead: small. The name only has to say whose paper this is. */
-.mast{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:6px var(--s3);padding-top:var(--s1)}
+/* Masthead: a front page's nameplate (proposal 0009 A). The name centred between a heavy rule and a
+   thin one, and under it one dateline row. Rituals only: no paper textures (value 15). */
+.mast{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;margin-top:var(--s1);padding:14px 0 8px;border-top:4px solid var(--ink);border-bottom:1px solid var(--ink)}
+.mast .issue{width:100%;padding-top:8px;border-top:1px solid var(--rule)}
 .mast h1,.title{font-family:var(--display);font-weight:900;font-variation-settings:"opsz" 144;font-size:2.125rem;line-height:1;letter-spacing:-.02em;text-wrap:balance;overflow-wrap:anywhere}
+.mast h1{font-size:2.75rem}
 
 /* Cover: the week in a sentence, the piece to start with, the index. */
 .lede{font-size:1.3125rem;line-height:1.42;max-width:30em;padding-top:26px;text-wrap:pretty}
@@ -88,9 +91,10 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{
 .index a:visited{color:var(--muted)}
 .index a:hover .t,.index a:focus-visible .t{text-decoration:underline;text-decoration-color:var(--accent);text-decoration-thickness:2px;text-underline-offset:.18em}
 
-/* Section opener: a rule, the name as a label, one line of note. */
+/* Section opener: a newspaper section head. A heavy rule over a thin one, the name as a label, the note as a standfirst. */
 section{margin-top:var(--s4)}
-.opener{border-top:2px solid var(--ink);padding:var(--s1) 0 var(--s2)}
+.opener{border-top:3px double var(--ink);padding:var(--s1) 0 var(--s2)}
+.opener h2{font-size:1rem}
 .opener .note{font-style:italic;font-size:1rem;color:var(--muted)}
 
 /* Item */
@@ -106,6 +110,8 @@ section{margin-top:var(--s4)}
 .meta{margin-top:var(--s1)}
 .lead .folio{margin-top:10px}
 .body{margin-top:12px;text-wrap:pretty;hyphens:auto}
+/* The lead story opens with a drop cap, as a front page's lead does. */
+.lead .body::first-letter{float:left;font-family:var(--display);font-weight:900;font-size:3.4em;line-height:.82;margin:.06em .08em 0 0;color:var(--ink)}
 .more{list-style:none;margin-top:var(--s1);font-size:1rem;display:flex;flex-wrap:wrap;gap:0 var(--s3)}
 .more a{display:inline-flex;align-items:center;min-height:44px}
 
@@ -113,8 +119,9 @@ section{margin-top:var(--s4)}
 .why{margin-top:14px;padding-left:12px;border-left:2px solid var(--accent);font-style:italic;font-size:1rem;line-height:1.45;color:var(--muted)}
 .why b{display:block;font-style:normal;color:var(--accent);padding-bottom:2px}
 
-/* The end: the last words, and when the sun sets on the reader's city today. */
+/* The end: the last words, under a short centred rule, like a newspaper's end mark. */
 .end{margin-top:var(--s4);padding:36px 0 var(--s5);border-top:2px solid var(--ink);text-align:center}
+.end::before{content:"";display:block;width:4em;margin:0 auto 22px;border-top:1px solid var(--ink)}
 .fin{font-family:var(--display);font-weight:600;font-size:1.375rem;line-height:1.2;text-wrap:balance}
 .colophon{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15em),1fr));gap:var(--s3) var(--s4)}
 .colophon div{border-top:1px solid var(--rule);padding-top:12px}
@@ -165,14 +172,14 @@ section{margin-top:var(--s4)}
 @media (min-width:720px){
 :root{--gutter:40px}
 body{font-size:1.25rem}
-.mast{padding-top:var(--s2);column-gap:.35em}
-.mast h1{margin-right:var(--s3)}
-.mast h1,.title{font-size:2.875rem}
+.mast{margin-top:var(--s2);padding-top:18px}
+.mast h1{font-size:4rem}
+.title{font-size:2.875rem}
 .issue{font-size:1rem}
 .size{font-size:1.125rem}
 .lede{font-size:1.625rem;line-height:1.36;padding-top:34px}
 .lead h2{font-size:2.125rem}
-.index-cols{columns:2;column-gap:var(--s4)}
+.index-cols{columns:2;column-gap:var(--s4);column-rule:1px solid var(--rule)}
 .index-sec + .index-sec h3{margin-top:0}
 .index-sec{padding-bottom:18px}
 .archive a{grid-template-columns:13rem minmax(0,1fr);align-items:baseline}
@@ -180,5 +187,12 @@ body{font-size:1.25rem}
 @media (min-width:960px){
 .front{display:grid;grid-template-columns:5fr 7fr;column-gap:32px;align-items:start}
 .lead{margin-top:34px}
+}
+/* Broadsheet width: each section's stories run in two columns divided by a hairline, as on a printed
+   page. Never on a phone or tablet (value 15: no cramped columns), and each column keeps a readable measure. */
+@media (min-width:1100px){
+.stories{columns:2;column-gap:48px;column-rule:1px solid var(--rule)}
+.stories .item{break-inside:avoid}
+.stories .item:first-child{border-top:0;padding-top:0}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}

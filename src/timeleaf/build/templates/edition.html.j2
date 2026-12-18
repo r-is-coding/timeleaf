@@ -30,7 +30,7 @@
 {% set lead = c.lead %}
 <header class="mast">
   <h1>{{ site.publication }}</h1>
-  <p class="issue">No. {{ e.number }} · <span class="wide">{{ e.date.strftime("%A") }} </span>{{ e.date | longdate }}</p>
+  <p class="issue">No. {{ e.number }} · <span class="wide">{{ e.date.strftime("%A") }} </span>{{ e.date | longdate }}{% if place %}<span class="wide"> · {{ place.name }}</span>{% endif %}<span class="wide"> · {{ e.range }}</span></p>
 </header>
 <div class="front">
   <div class="opening">
@@ -75,6 +75,7 @@
     <h2 id="s-{{ s.id }}">{{ s.title }}</h2>
     <p class="note">{{ s.note }}</p>
   </header>
+  <div class="stories">
   {% for x in rest %}
   <article class="item" id="{{ x.anchor }}">
     <div class="story">
@@ -87,6 +88,7 @@
     </div>
   </article>
   {% endfor %}
+  </div>
 </section>
 {% endif %}
 {% endfor %}
