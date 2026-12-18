@@ -200,8 +200,9 @@ def test_user_message_contains_context(candidates: Candidates, sources: Sources,
 
 def test_blind_text_is_written_by_code(richard: ReaderHome, juniper: ReaderHome) -> None:
     assert blind_text(richard.sources, richard.reader) == (
-        "This edition cannot see X, the EA Forum, PauseAI's internal channels, or sites other than "
-        "Substack and LessWrong. News items are reported as the linked authors describe them and were "
+        "This edition cannot see posts on X other than those the newsletters link to, PauseAI's internal "
+        "channels, or sites other than Substack, LessWrong, the EA Forum, and 10 other websites' feeds. "
+        "News items are reported as the linked authors describe them and were "
         "not checked against primary sources."
     )
     kettle = blind_text(juniper.sources, juniper.reader)
@@ -212,7 +213,8 @@ def test_blind_text_follows_the_readers_sources(juniper: ReaderHome) -> None:
     no_lw = juniper.sources.model_copy(update={"lesswrong": False})
     plain = juniper.reader.model_copy(update={"blind_spots": []})
     assert blind_text(no_lw, plain).startswith(
-        "This edition cannot see LessWrong, X, the EA Forum, or sites other than Substack. "
+        "This edition cannot see LessWrong, the EA Forum, posts on X other than those the newsletters "
+        "link to, or sites other than Substack. "
     )
 
 

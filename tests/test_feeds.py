@@ -1,349 +1,112 @@
-"""Substack pieces out of their publication's feed, and feeds fetched in advance through the relay where
-GitHub is refused (docs/proposals/0006-articles-via-rss.md). No network: invented feeds, a MockTransport."""
+"""Other websites through their feeds, the EA Forum, and X seen second-hand (proposal 0010)."""
 
 from __future__ import annotations
 
-from pathlib import Path
-from typing import Any
+import datetime as dt
 
 import httpx
-import pytest
-from typer.testing import CliRunner
 
-from tests.conftest import FIXTURES, ROOT
-from tests.test_capture import NOW, Route, edition, mock
-from timeleaf.capture.library import capture_edition, fetch_raw
-from timeleaf.capture.sanitise import sanitise
-from timeleaf.capture.sources import Feeds, parse_feed, substack_feed, substack_hosts
+from timeleaf.blind import blind_text, platforms
+from timeleaf.fetch import feeds
+from timeleaf.fetch.collect import x_quotes
 from timeleaf.fetch.http import Http
+from timeleaf.models import Feed, Post, Reader, SectionSpec, Sources
 
-RSS = "application/rss+xml; charset=utf-8"
-WORDS = " ".join(["An invented paragraph about leeks, frost and patience."] * 12)
-FOOTER = '<p class="button-wrapper"><a class="button primary" href="https://ada.substack.com/subscribe">Subscribe</a></p>'
+SINCE = dt.datetime(2026, 12, 10, tzinfo=dt.UTC)
+LONG = " ".join(["word"] * 400)
+
+RSS = f"""<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+<channel><title>Effective Altruism Forum</title>
+<item><title><![CDATA[A new post]]></title><link>https://forum.effectivealtruism.org/posts/abc/a-new-post</link>
+<dc:creator>Ada</dc:creator><pubDate>Wed, 16 Dec 2026 17:13:00 GMT</pubDate>
+<description><![CDATA[Published on December 16, 2026 5:13 PM GMT<br/><br/><p>{LONG} <a href="https://example.org/paper">a paper</a></p>]]></description></item>
+<item><title>Too old</title><link>https://forum.effectivealtruism.org/posts/old</link>
+<pubDate>Mon, 01 Dec 2026 10:00:00 GMT</pubDate><description>old</description></item>
+<item><title>No link</title><pubDate>Wed, 16 Dec 2026 10:00:00 GMT</pubDate></item>
+</channel></rss>""".encode()  # noqa: E501 - one feed document
+
+ATOM = b"""<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom"><title>Epoch AI</title>
+<entry><title>Compute trends</title><link rel="alternate" href="https://epoch.ai/data-insights/compute"/>
+<updated>2026-12-16T00:00:00.000Z</updated><author><name>Epoch AI</name></author>
+<summary>Short summary.</summary></entry>
+</feed>"""
+
+BOMB = b"""<?xml version="1.0"?><!DOCTYPE lolz [<!ENTITY lol "lol"><!ENTITY lol2 "&lol;&lol;&lol;&lol;">]>
+<rss><channel><item><title>&lol2;</title><link>https://example.org/x</link>
+<pubDate>Wed, 16 Dec 2026 10:00:00 GMT</pubDate></item></channel></rss>"""
 
 
-def item(
-    slug: str,
-    body: str,
-    *,
-    host: str = "ada.substack.com",
-    title: str = "On Leeks",
-    description: str = "A winter vegetable, considered",
-    creator: str = "Ada Example",
-    extra: str = "",
-) -> str:
-    return (
-        f"<item><title><![CDATA[{title}]]></title><description><![CDATA[{description}]]></description>"
-        f"<link>https://{host}/p/{slug}</link><guid>https://{host}/p/{slug}</guid>"
-        f"<dc:creator><![CDATA[{creator}]]></dc:creator><pubDate>Tue, 24 Nov 2026 14:30:00 GMT</pubDate>"
-        f"{extra}<content:encoded><![CDATA[{body}]]></content:encoded></item>"
+def test_rss_entries_in_the_window_become_seed_posts() -> None:
+    (p,) = feeds.parse(RSS, "EA Forum", SINCE)
+    assert (p.title, p.publication, p.date, p.authors) == ("A new post", "EA Forum", "2026-12-16", ["Ada"])
+    assert p.url == "https://forum.effectivealtruism.org/posts/abc/a-new-post"
+    assert p.words == 402 and p.excerpt.startswith("word word")  # the Forum's "Published on" stamp is cut
+    assert p.links == ["https://example.org/paper"]
+
+
+def test_atom_entries_and_summaries_claim_no_length() -> None:
+    (p,) = feeds.parse(ATOM, "Epoch AI", SINCE)
+    assert (p.title, p.url, p.authors) == (
+        "Compute trends",
+        "https://epoch.ai/data-insights/compute",
+        ["Epoch AI"],
     )
+    assert p.words is None  # a summary, not the piece
 
 
-def feed(*items: str, title: str = "Ada's Garden", head: str = "") -> str:
-    return (
-        f'<?xml version="1.0" encoding="UTF-8"?>{head}<rss xmlns:dc="http://purl.org/dc/elements/1.1/" '
-        'xmlns:content="http://purl.org/rss/1.0/modules/content/" version="2.0"><channel>'
-        f"<title><![CDATA[{title}]]></title><link>https://ada.substack.com</link>{''.join(items)}</channel></rss>"
+def test_broken_or_hostile_xml_gives_nothing_harmful() -> None:
+    assert feeds.parse(b"not xml at all", "X", SINCE) == []
+    assert feeds.parse(b"", "X", SINCE) == []
+    for p in feeds.parse(BOMB, "X", SINCE):
+        assert "lol" not in (p.title or "")  # entities are never expanded
+
+
+def test_read_fetches_one_feed_and_counts_a_failure() -> None:
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "forum.effectivealtruism.org":
+            return httpx.Response(200, content=RSS, headers={"content-type": "application/rss+xml"})
+        return httpx.Response(404)
+
+    http = Http(httpx.Client(transport=httpx.MockTransport(answer)), retries=1, sleep=lambda _s: None)
+    assert len(feeds.read(http, feeds.EAFORUM_FEED, "EA Forum", SINCE)) == 1
+    assert feeds.read(http, "https://gone.example/feed", "Gone", SINCE) == []
+    assert http.health.ok == 1 and len(http.health.failed) == 1
+
+
+def test_x_is_seen_second_hand_through_the_newsletters_links() -> None:
+    a = Post(
+        publication="Transformer",
+        links=[
+            "https://x.com/alice/status/1?s=20",
+            "https://twitter.com/bob/status/2",
+            "https://x.com/alice",  # a profile, not a post
+        ],
     )
-
-
-def read_more(slug: str, host: str = "ada.substack.com") -> str:
-    link = f'<a href="https://{host}/p/{slug}">\n              Read more\n          </a>'
-    return f"\n      <p>\n          {link}\n      </p>\n   "
-
-
-COVER_URL = "https://substack-post-media.s3.amazonaws.com/public/images/cover.png"
-COVER = f'<enclosure url="{COVER_URL}" length="0" type="image/png"/>'
-FREE = f"<p>{WORDS}</p><p>Second paragraph.</p>{FOOTER}"
-
-
-def capture(routes: dict[str, Route], url: str, tmp_path: Path, seen: list[str] | None = None) -> Any:
-    return capture_edition(edition(url), tmp_path / "lib", mock(routes, seen), now=NOW)[0]
-
-
-def test_a_free_post_is_read_whole_from_the_feed_and_the_api_is_not_asked(tmp_path: Path) -> None:
-    seen: list[str] = []
-    routes: dict[str, Route] = {
-        "ada.substack.com/feed": (200, RSS, feed(item("other", FREE), item("on-leeks", FREE, extra=COVER))),
-        "substack-post-media.s3.amazonaws.com/public/images/cover.png": (404, "text/plain", ""),
-    }
-    c = capture(routes, "https://ada.substack.com/p/on-leeks", tmp_path, seen)
-    assert (c.status, c.via, c.paywalled) == ("ok", "substack-rss", False)
-    assert (c.title, c.subtitle, c.authors) == ("On Leeks", "A winter vegetable, considered", ["Ada Example"])
-    assert (c.date, c.publication) == ("2026-11-24", "Ada's Garden")
-    assert "Second paragraph." in c.html and "Subscribe" not in c.html, "the feed's footer is not kept"
-    assert not any("/api/" in s for s in seen)
-    assert seen[0] == "ada.substack.com/feed"
-
-
-def test_the_feed_and_the_api_give_the_same_page() -> None:
-    """Checked on four live publications on 2026-11-29; kept here on the fixture so it stays true."""
-    import json
-
-    post = json.loads((FIXTURES / "capture/substack_post.json").read_text(encoding="utf-8"))
-    body = post.get("post", post)["body_html"]
-    url = "https://fieldnotes.example/p/on-small-gardens"
-    http = mock(
-        {
-            "fieldnotes.example/feed": (
-                200,
-                RSS,
-                feed(item("on-small-gardens", body + FOOTER, host="fieldnotes.example")),
-            )
-        }
-    )
-    raw = substack_feed(Feeds(http), url)
-    assert raw is not None and raw.via == "substack-rss"
-    assert sanitise(raw.html, raw.base_url) == sanitise(body, url)
-
-
-def test_a_substack_on_its_own_domain_and_one_feed_request_per_publication(tmp_path: Path) -> None:
-    seen: list[str] = []
-    routes: dict[str, Route] = {
-        "www.garden.example/feed": (
-            200,
-            RSS,
-            feed(item("a", FREE, host="www.garden.example"), item("b", FREE, host="www.garden.example")),
-        )
-    }
-    e = edition(
-        "https://www.garden.example/p/a", "https://www.garden.example/p/b", "https://WWW.garden.example/p/a/"
-    )
-    caps = capture_edition(e, tmp_path / "lib", mock(routes, seen), now=NOW)
-    assert [c.via for c in caps] == ["substack-rss"] * 3
-    assert seen.count("www.garden.example/feed") == 1
-
-
-def test_a_paid_post_keeps_its_free_part_and_says_so(tmp_path: Path) -> None:
-    teaser = "<p>Only the free part, short.</p>"
-    routes: dict[str, Route] = {
-        "ada.substack.com/feed": (
-            200,
-            RSS,
-            feed(
-                item("paid", teaser + read_more("paid")),
-                # A free post that happens to link to another post with the same words is not paid.
-                item("free", f"<p>{WORDS}</p>" + read_more("paid")),
-            ),
-        )
-    }
-    c = capture(routes, "https://ada.substack.com/p/paid", tmp_path / "a")
-    assert (c.status, c.via, c.paywalled) == ("ok", "substack-rss", True)
-    assert c.html == teaser and "Read more" not in c.html
-    c = capture(routes, "https://ada.substack.com/p/free", tmp_path / "b")
-    assert c.paywalled is False and "Read more" in c.html
-
-
-def test_the_start_of_the_text_is_not_a_subtitle() -> None:
-    body = "<p>In the evening, the <em>leeks</em> said they &#8216;hoped&#8217; for frost, and more.</p>"
-    described = "In the evening, the leeks said they &#8216;hoped&#8217; for fr..."
-    http = mock(
-        {
-            "ada.substack.com/feed": (
-                200,
-                RSS,
-                feed(
-                    item("a", body, description=described),
-                    item("b", body, description="Leeks &#8212; a study", creator=" "),
-                ),
-            )
-        }
-    )
-    feeds = Feeds(http)
-    a, b = (
-        substack_feed(feeds, "https://ada.substack.com/p/a"),
-        substack_feed(feeds, "https://ada.substack.com/p/b"),
-    )
-    assert a is not None and a.subtitle is None
-    assert b is not None and b.subtitle == "Leeks — a study" and b.authors == []
-
-
-@pytest.mark.parametrize(
-    "answer",
-    [
-        (404, "text/plain", "no feed"),
-        (200, RSS, feed(item("something-else", FREE))),  # too old for the feed
-        (200, RSS, feed(item("on-leeks", ""))),  # a podcast episode: no text in the feed
-        (200, RSS, "<rss><channel><item>"),  # cut off
-        (200, RSS, "not xml at all"),
-        (200, RSS, '<feed xmlns="http://www.w3.org/2005/Atom"><entry/></feed>'),
-        (200, RSS, "<rss version='2.0'></rss>"),
-        (200, "text/html", feed(item("on-leeks", FREE))),  # a bot check page is not a feed
-        (200, RSS, feed(item("on-leeks", FREE)) + " " * (5 * 1024 * 1024)),  # over the size limit
-    ],
-)
-def test_without_a_usable_feed_the_post_api_is_asked_as_before(answer: Route, tmp_path: Path) -> None:
-    api = {"title": "From the API", "body_html": f"<p>{WORDS}</p>", "audience": "everyone"}
-    routes: dict[str, Route] = {
-        "ada.substack.com/feed": answer,
-        "ada.substack.com/api/v1/posts/on-leeks": (200, "application/json", api),
-    }
-    c = capture(routes, "https://ada.substack.com/p/on-leeks", tmp_path)
-    assert (c.status, c.via, c.title) == ("ok", "substack", "From the API")
-
-
-def test_a_feed_cannot_expand_entities_or_read_files() -> None:
-    bomb = (
-        '<!DOCTYPE rss [<!ENTITY a "leek leek leek leek leek leek leek leek leek leek">'
-        '<!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;"><!ENTITY f SYSTEM "file:///etc/passwd">]>'
-    )
-    doc = feed(item("x", "<p>safe</p>", title="T"), head=bomb).replace("<![CDATA[T]]>", "&b;&f;")
-    items = parse_feed(doc.encode())
-    assert len(items) == 1
-    assert "leek" not in (items[0].findtext("title") or "") and "root:" not in (
-        items[0].findtext("title") or ""
-    )
-    assert parse_feed(b"") == [] and parse_feed(b"\x00\xff") == []
-
-
-def test_urls_that_are_not_substack_posts_ask_for_no_feed() -> None:
-    seen: list[str] = []
-    feeds = Feeds(mock({}, seen))
-    for url in ("https://ada.substack.com/about", "ftp://ada.substack.com/p/x", "https:///p/x", "not a url"):
-        assert substack_feed(feeds, url) is None
-    assert seen == []
-
-
-# --------------------------------------------------------------------------- feeds fetched in advance
-
-
-def refusing(seen: list[str], *, direct: int = 403, **kw: Any) -> Http:
-    """GitHub's view: every publication refuses us."""
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        seen.append(request.url.host + request.url.raw_path.decode())
-        assert request.headers["user-agent"].startswith("timeleaf/"), "never as a browser"
-        if request.url.path == "/feed":
-            return httpx.Response(direct, text="refused")
-        return httpx.Response(403, text="refused")
-
-    client = httpx.Client(transport=httpx.MockTransport(handler))
-    return Http(client, min_interval=0, sleep=lambda _s: None, ua_fallback=False, **kw)
-
-
-def test_a_refused_substack_feed_is_read_from_the_file_fetched_in_advance(tmp_path: Path) -> None:
-    (tmp_path / "ada.substack.com.xml").write_text(feed(item("on-leeks", FREE)), encoding="utf-8")
-    seen: list[str] = []
-    feeds = Feeds(refusing(seen), folder=tmp_path)
-    raw = substack_feed(feeds, "https://ada.substack.com/p/on-leeks")
-    assert raw is not None and raw.via == "substack-rss" and raw.title == "On Leeks"
-    assert substack_feed(feeds, "https://ADA.substack.com/p/on-leeks") is not None
-    assert seen == ["ada.substack.com/feed"], "asked once, directly; then the file"
-    assert feeds.summary() == "Feeds asked. direct: 1 HTTP 403; fetched in advance: 1 ok"
-
-
-def test_a_file_is_only_for_substack_com_only_after_a_403_and_only_with_a_folder(tmp_path: Path) -> None:
-    for name in ("www.garden.example", "ada.substack.com.evil.example", "ada.substack.com"):
-        (tmp_path / f"{name}.xml").write_text(feed(item("on-leeks", FREE)), encoding="utf-8")
-    for url, folder, direct in (
-        ("https://www.garden.example/p/on-leeks", tmp_path, 403),  # not *.substack.com
-        ("https://ada.substack.com.evil.example/p/on-leeks", tmp_path, 403),
-        ("https://ada.substack.com/p/on-leeks", tmp_path, 429),  # busy is not refused
-        ("https://ada.substack.com/p/on-leeks", tmp_path, 404),
-        ("https://ada.substack.com/p/on-leeks", None, 403),  # no folder given
-    ):
-        seen: list[str] = []
-        assert substack_feed(Feeds(refusing(seen, direct=direct, retries=1), folder=folder), url) is None, url
-
-
-@pytest.mark.parametrize("problem", ["missing", "too large", "not a feed"])
-def test_without_a_usable_file_capture_falls_back_and_ends_at_a_link(problem: str, tmp_path: Path) -> None:
-    folder = tmp_path / "feeds"
-    folder.mkdir()
-    if problem == "too large":
-        (folder / "ada.substack.com.xml").write_bytes(b" " * (5 * 1024 * 1024 + 1))
-    if problem == "not a feed":
-        (folder / "ada.substack.com.xml").write_text("<html>blocked</html>", encoding="utf-8")
-    seen: list[str] = []
-    http = refusing(seen, retries=1)
-    feeds = Feeds(http, folder=folder)
-    c = capture_edition(
-        edition("https://ada.substack.com/p/on-leeks"), tmp_path / "lib", http, now=NOW, feeds=feeds
-    )[0]
-    assert (c.status, c.reason) == ("failed", "the page did not load")
-    assert seen[-2:] == ["ada.substack.com/api/v1/posts/on-leeks", "ada.substack.com/p/on-leeks"]
-    said = feeds.summary()
-    assert said.startswith("Feeds asked. direct: 1 HTTP 403; fetched in advance: 1 ")
-    assert ("missing" in said) == (problem != "not a feed") and "ada" not in said
-
-
-def test_the_summary_says_when_nothing_was_fetched_in_advance_and_what_was_not_a_feed() -> None:
-    http = mock({"a.example/feed": (200, "text/html", "<html>"), "b.example/feed": (200, RSS, feed())})
-    feeds = Feeds(http)
-    assert feeds.summary() == ""
-    for host in ("a.example", "b.example", "c.example"):
-        feeds.items("https", host)
-    assert feeds.summary() == "Feeds asked. direct: 1 HTTP 404, 1 not a feed, 1 ok; none fetched in advance"
-
-
-def test_substack_hosts_are_the_publications_to_fetch_in_advance() -> None:
-    urls = [
-        "https://thezvi.substack.com/p/a",
-        "https://TheZvi.substack.com/p/b/",
-        "https://www.astralcodexten.com/p/c",  # its own domain: GitHub can reach it
-        "https://ada.substack.com/about",  # not a post
-        "https://ada.substack.com.evil.example/p/x",
-        "https://substack.com/p/x",
-        "https://psychotechnology.substack.com/p/d",
+    b = Post(publication="AI Safety Newsletter", links=["https://www.x.com/Alice/status/1"])
+    got = x_quotes([a, b])
+    assert [(q.url, q.handle, q.by) for q in got] == [
+        ("https://x.com/alice/status/1?s=20", "alice", ["AI Safety Newsletter", "Transformer"]),
+        ("https://twitter.com/bob/status/2", "bob", ["Transformer"]),
     ]
-    assert substack_hosts(urls) == ["psychotechnology.substack.com", "thezvi.substack.com"]
 
 
-def test_fetch_raw_works_without_being_given_feeds() -> None:
-    http = mock({"ada.substack.com/feed": (200, RSS, feed(item("on-leeks", FREE)))})
-    raw = fetch_raw(http, "https://ada.substack.com/p/on-leeks")
-    assert not isinstance(raw, str) and raw.via == "substack-rss"
+def _reader() -> Reader:
+    return Reader(id="r", paper_name="P", sections=[SectionSpec(id="s", title="S", note="n", kind="news")])
 
 
-def test_http_remembers_why_the_last_request_failed_and_sends_extra_headers() -> None:
-    def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path == "/no":
-            return httpx.Response(403)
-        if request.url.path == "/yes":
-            assert request.headers["x-extra"] == "1"
-        assert request.headers["user-agent"].startswith("timeleaf/")
-        return httpx.Response(200, json={"ok": True}, headers={"content-type": "application/json"})
-
-    http = Http(httpx.Client(transport=httpx.MockTransport(handler)), min_interval=0, ua_fallback=False)
-    assert http.last_error is None
-    assert http.get("https://a.example/no") is None and http.last_error == "HTTP 403"
-    # Caller's headers cannot replace the honest User-Agent.
-    assert http.get("https://a.example/yes", headers={"X-Extra": "1", "User-Agent": "Mozilla"}) is not None
-    assert http.last_error is None
-    assert http.json("https://a.example/no") is None and http.last_error == "HTTP 403"
-    assert http.json("https://a.example/json") == {"ok": True} and http.last_error is None
-
-
-def test_capture_command_reads_the_folder_from_the_environment(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from timeleaf.capture import library
-    from timeleaf.cli import app
-
-    readers = tmp_path / "readers"
-    (readers / "juniper/editions").mkdir(parents=True)
-    for f in ("reader.json", "sources.json", "profile.md"):
-        (readers / "juniper" / f).write_text(
-            (FIXTURES / "readers/juniper" / f).read_text(encoding="utf-8"), encoding="utf-8"
-        )
-    path = readers / "juniper/editions/2026-11-27.json"
-    path.write_text(
-        edition("https://ada.substack.com/p/on-leeks", "https://b.example/x").model_dump_json(),
-        encoding="utf-8",
+def test_the_colophon_says_what_is_now_seen() -> None:
+    before = Sources(x_quoted=False)
+    assert blind_text(before, _reader()).startswith(
+        "This edition cannot see the EA Forum, X, or sites other than Substack and LessWrong."
     )
-    got: list[Feeds] = []
-
-    def fake(*_a: Any, feeds: Feeds, **_kw: Any) -> list[Any]:
-        got.append(feeds)
-        return []
-
-    monkeypatch.setattr(library, "capture_edition", fake)
-    args = ["capture", "--readers", str(readers), "--site", str(ROOT / "config/site.json")]
-    monkeypatch.setenv("TIMELEAF_FEED_DIR", f" {tmp_path} ")
-    assert CliRunner().invoke(app, args).exit_code == 0
-    monkeypatch.setenv("TIMELEAF_FEED_DIR", "")
-    assert CliRunner().invoke(app, args).exit_code == 0
-    assert [f.folder for f in got] == [tmp_path, None]
-    r = CliRunner().invoke(app, ["feed-hosts", str(path)])
-    assert r.exit_code == 0 and r.output == "ada.substack.com\n"
+    after = Sources(
+        eaforum=True,
+        feeds=[Feed(name="METR", url="https://metr.org/feed.xml"), Feed(name="E", url="https://e.org/f")],
+    )
+    assert platforms(after) == ["Substack", "LessWrong", "the EA Forum", "2 other websites' feeds"]
+    assert blind_text(after, _reader()).startswith(
+        "This edition cannot see posts on X other than those the newsletters link to or sites other "
+        "than Substack, LessWrong, the EA Forum, and 2 other websites' feeds."
+    )

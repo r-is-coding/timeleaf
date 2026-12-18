@@ -1,5 +1,28 @@
 {
   "$defs": {
+    "Feed": {
+      "additionalProperties": false,
+      "description": "Any website's RSS or Atom feed (proposal 0010 B).",
+      "properties": {
+        "name": {
+          "description": "As credited in the paper, e.g. 'METR'",
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "url": {
+          "description": "The feed itself, not the site's home page",
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "url"
+      ],
+      "title": "Feed",
+      "type": "object"
+    },
     "Friend": {
       "additionalProperties": false,
       "properties": {
@@ -113,6 +136,26 @@
       "default": true,
       "description": "Read the week's top LessWrong posts",
       "title": "Lesswrong",
+      "type": "boolean"
+    },
+    "eaforum": {
+      "default": false,
+      "description": "Read the EA Forum's frontpage (karma 30 and up)",
+      "title": "Eaforum",
+      "type": "boolean"
+    },
+    "feeds": {
+      "description": "Other websites, through their feeds",
+      "items": {
+        "$ref": "#/$defs/Feed"
+      },
+      "title": "Feeds",
+      "type": "array"
+    },
+    "x_quoted": {
+      "default": true,
+      "description": "Collect the posts on X that the newsletters quote (second-hand X)",
+      "title": "X Quoted",
       "type": "boolean"
     }
   },

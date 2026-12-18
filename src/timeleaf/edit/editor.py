@@ -19,7 +19,7 @@ from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
-from timeleaf.blind import blind_text, platforms
+from timeleaf.blind import blind_text, joined, platforms
 from timeleaf.models import Candidates, Colophon, Draft, Edition, Item, Link, Reader, Section, Sources
 from timeleaf.readers import ReaderHome
 from timeleaf.validate import Finding, errors, validate
@@ -168,7 +168,7 @@ def checked_text(c: Candidates, items: int, sources: Sources) -> str:
         read.append(f"{len(c.lesswrong)} top LessWrong posts")
     read.append(f"{len(c.signals)} likes or restacks from your circle")
     return (
-        f"{h.total} requests to {' and '.join(platforms(sources))}, {failed or 'none'} failed. "
+        f"{h.total} requests to {joined(platforms(sources))}, {failed or 'none'} failed. "
         f"{', '.join(read[:-1])} and {read[-1]} were read; {items} items made the edition."
     )
 

@@ -18,5 +18,18 @@
   ],
   "extra_seed_handles": [],
   "signal_handles": ["outsideourcave", "amoretlicentia", "andrsgmezemilsson"],
-  "lesswrong": true
+  "lesswrong": true,
+  "eaforum": true,
+  "feeds": [
+    {"name": "OpenAI", "url": "https://openai.com/news/rss.xml"},
+    {"name": "Google DeepMind", "url": "https://deepmind.google/blog/rss.xml"},
+    {"name": "METR", "url": "https://metr.org/feed.xml"},
+    {"name": "Epoch AI", "url": "https://epoch.ai/atom.xml"},
+    {"name": "Future of Life Institute", "url": "https://futureoflife.org/feed/"},
+    {"name": "MIRI", "url": "https://intelligence.org/feed/"},
+    {"name": "Import AI", "url": "https://jack-clark.net/feed/"},
+    {"name": "Dwarkesh Podcast", "url": "https://www.dwarkesh.com/feed"},
+    {"name": "PauseAI", "url": "https://pauseai.info/rss.xml"},
+    {"name": "PauseAI Substack", "url": "https://pauseai.substack.com/feed"}
+  ]
 }
