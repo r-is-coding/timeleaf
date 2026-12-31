@@ -92,6 +92,10 @@ Consequences:
 3. **No weather at all.** The present-weather line, the weather colour, the stored weekly weather and the sunset line are removed. Day and night, and the clear-sky colour, still follow the sun. This replaces 0008's weather parts and proposal 0009 part B.
 4. **Proposals 0009 (parts A and C) and 0010 are accepted for building without a separate review**, with these choices: 0009 A option 1 (rituals only), 0009 C option 1 (Reader View, on the About page), 0010 A and B now, 0010 C1 (X second-hand) now, 0010 D (PauseAI's channels) not while the paper is public.
 
+## Round 6: the place follows the reader (owner, 2026-12-31)
+
+1. **The city is the one of the device's time zone.** The dateline, the day or night edition and the colour of the sky use that zone's main city. In the paper's own time zone (Europe/Tallinn) it stays Tartu, and so it does when the zone is unknown or scripts are off. No permission prompt, nothing stored, nothing sent. This was chosen over the browser's precise location (proposal 0009 part B), and built without a separate proposal.
+
 ## What needs the owner
 
 - The three Cloudflare steps in proposal 0005 (Account ID, API token, Zero Trust), the three `gh secret set` commands (the third, `READER_EMAILS`, is the login email).

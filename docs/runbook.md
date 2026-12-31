@@ -262,7 +262,7 @@ Only after stage C has held for a day. Each step is its own pull request or comm
 
 There is no weather anywhere in the paper (owner, 2026-12-17): no weekly weather in the edition files, no weather line, no weather colour, and no request to any weather service. Only the sun is used. The city is `place` in the reader's `reader.json`.
 
-- **Day, night and colour.** `static/sun.js`, the site's only script, sets the day or night edition and the paper's colour from the sun's position over `place` (rounded to two decimals in the page). A reader without a `place` gets no script, and their pages follow the device's light or dark setting. If you change the script, `tests/test_sky.py` checks its maths, its colours and their contrast with `node` (the tests are skipped where `node` is missing).
+- **Day, night and colour.** `static/sun.js`, the site's only script, sets the day or night edition and the paper's colour from the sun's position over `place` (rounded to two decimals in the page), or over the main city of the device's time zone when that is not the paper's own. The cities are a table inside the script; `uv run --with tzdata python scripts/places.py` writes it again when the time zone database changes. A reader without a `place` gets no script, and their pages follow the device's light or dark setting. If you change the script, `tests/test_sky.py` checks its maths, its colours and their contrast with `node` (the tests are skipped where `node` is missing).
 
 ## Changing what an edition "cannot see"
 

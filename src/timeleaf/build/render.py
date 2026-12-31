@@ -26,7 +26,7 @@ from timeleaf.models import Capture, Edition, Item, Place, Section
 
 STATIC = Path(__file__).parent / "static"
 READ_CSS = "read.css"  # reading-room styles: only in the private build
-SUN_JS = "sun.js"  # the one script: day or night edition by the sun over the reader's city
+SUN_JS = "sun.js"  # the one script: day or night edition by the sun where the reader is
 MARKER = ".timeleaf-build"
 WORDS_PER_MINUTE = 230
 NUMBER_WORDS = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
@@ -381,7 +381,8 @@ def build(
     paper: outbound links, no captured text.
 
     ``place`` is the reader's city: the one script (static/sun.js) uses its coordinates to choose the
-    day or night edition. Without it pages follow the device's light or dark setting.
+    day or night edition, unless the device is set to another time zone: then that zone's main city.
+    Without it pages follow the device's light or dark setting.
     """
     editions = load_editions(editions_dir)
     if not editions:

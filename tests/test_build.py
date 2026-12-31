@@ -211,7 +211,7 @@ def test_no_third_party_requests(built: Path) -> None:
 def test_head_has_csp_canonical_and_lang(built: Path) -> None:
     html = (built / "index.html").read_text(encoding="utf-8")
     assert html.startswith("<!doctype html>")
-    assert '<html lang="en" data-lat="58.38" data-lon="26.73">' in html
+    assert '<html lang="en" data-lat="58.38" data-lon="26.73" data-tz="Europe/Tallinn">' in html
     assert "Content-Security-Policy" in html and "script-src 'self'" in html
     assert "style-src 'self'" in html and "unsafe" not in html and "script-src 'none'" not in html
     assert '<link rel="canonical" href="https://timeleaf.ee/editions/2026-11-27/">' in html
