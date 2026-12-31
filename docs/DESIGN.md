@@ -21,14 +21,14 @@ Lengths are real: counted from the captured text where there is one, else the re
 
 ## The sky
 
-`static/sun.js` is the site's **only script** (under 3.5 KB compressed, no dependencies, served from the site). When a page opens it:
+`static/sun.js` is the site's **only script** (under 9 KB compressed, most of it a table of cities, no dependencies, served from the site). When a page opens it:
 
-1. reads `data-lat` and `data-lon` from `<html>` (the reader's `place`, rounded to two decimals);
+1. chooses the city: the reader's `place` (`data-lat`, `data-lon`, `data-tz` on `<html>`), or, when the device is set to another time zone, that zone's main city, whose name then replaces the `place` in the dateline and on the About page;
 2. computes the sun's elevation for this instant (the Astronomical Almanac's low-precision formulas);
 3. sets `data-theme="dark"` when the sun is more than 0.833° below the horizon (sunrise and sunset by the standard definition), else `"light"`;
 4. works out the colour of the sky (`skyColour`) and sets five colours on `<html>`: `--sky`, `--paper`, `--wash`, `--muted`, `--rule`.
 
-It stores nothing and makes no request at all.
+It stores nothing and makes no request at all. It never asks for the device's location: the time zone (`Intl.DateTimeFormat`) follows the reader when they travel, without a prompt. The table of about 420 cities is inside `sun.js`, written by `scripts/places.py` from the IANA time zone database.
 
 **The colour of the sky** is the clear-sky colour for the sun's height, between ten fixed points:
 
@@ -124,7 +124,7 @@ These are not negotiable. When a design idea breaks one, the idea goes.
 | Body text | ≥ 18 px on phones; about 66 characters a line | 1.1875rem / 1.25rem / 1.3125rem; `--measure: 66ch` |
 | Contrast | 7:1 for all text under every sky, day and night; accent text ≥ 4.5:1 | *The sky* above; checked by a test over 3,820 skies |
 | Tap targets | ≥ 44 × 44 px for navigation and index links | 48 px navigation and pager; 52 px index rows; 64 px previous / next cards |
-| Weight | ≤ 150 KB transferred for the cover including fonts | About 122 KB: HTML 9 KB, CSS 5 KB and `sun.js` 3 KB compressed, three font files 107 KB (Fraunces 67, Source Serif regular 20 and italic 20). A test adds these up. The cover sets its strong text in the display face so the semibold text face is not downloaded |
+| Weight | ≤ 150 KB transferred for the cover including fonts | About 128 KB: HTML 8 KB, CSS 5 KB and `sun.js` 8 KB compressed, three font files 107 KB (Fraunces 67, Source Serif regular 20 and italic 20). A test adds these up. The cover sets its strong text in the display face so the semibold text face is not downloaded |
 | JavaScript | One script, `static/sun.js`, and the page works without it | `script-src 'self'`; a test allows exactly that one `<script src>` and no inline handlers |
 | Motion | None | No transitions, animations, sticky or fixed elements; a test checks the stylesheets |
 | Text spacing | Nothing clips under WCAG 1.4.12's wider spacing | No box that holds text has a fixed height or hides overflow; a test checks the stylesheets |
@@ -148,6 +148,7 @@ These are not negotiable. When a design idea breaks one, the idea goes.
 - The fallback faces are matched against Georgia, so on devices without it (most Android phones) a slow first load can re-wrap text once when the fonts arrive.
 - Editions that need latin-ext characters download an extra 59 KB Fraunces subset and would pass the 150 KB target.
 - The script decides once, when a page loads. A page left open across sunset changes edition, and colour, at the next page load.
+- The city is only as near as the time zone's main one, so in a wide zone sunset can be an hour or more off, and all of Germany reads "Berlin". A device in a zone without a city (UTC, some privacy browsers) keeps the reader's `place`.
 - At sunset the page turns from a light paper tinted rose to a dark one tinted plum: one step, not a fade.
 - On the public paper (and for a moment on the private one) a grey, wet noon gets the paper of a clear one.
 - In the public build, index rows jump to the piece's summary on the same page, so a "read" mark there means "visited on this page", not "read at its source".

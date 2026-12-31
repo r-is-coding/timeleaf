@@ -131,7 +131,7 @@ def test_sun_script_is_the_only_script_and_is_wired_by_place(
     place = rd.load(READERS, "richard").reader.place
     html = render(tmp_path, site, edition1, place=place)
     head = html[: html.index("</head>")]
-    assert '<html lang="en" data-lat="58.38" data-lon="26.73">' in head
+    assert '<html lang="en" data-lat="58.38" data-lon="26.73" data-tz="Europe/Tallinn">' in head
     assert re.search(r'<script src="/static/sun\.js\?v=[0-9a-f]{10}"></script>\n</head>', html)
     assert " async" not in head and " defer" not in head and 'type="module"' not in head  # blocking: no flash
     assert (tmp_path / "out/static/sun.js").read_bytes() == (STATIC / "sun.js").read_bytes()
@@ -139,9 +139,11 @@ def test_sun_script_is_the_only_script_and_is_wired_by_place(
     about = (tmp_path / "out/about/index.html").read_text(encoding="utf-8")
     assert (
         "one small script" in about
-        and "where the sun is over Tartu" in about
+        and "which time zone your device is set to" in about
+        and "has over <span data-place>Tartu</span>" in about
         and "runs no scripts" not in about
     )
+    assert " · <span data-place>Tartu</span></span>" in html
     # without a place there is no script at all, and the device's setting decides (the CSS media query)
     bare = render(tmp_path, site, edition1)
     assert "<script" not in bare and "data-lat" not in bare
@@ -152,7 +154,7 @@ def test_sun_script_is_the_only_script_and_is_wired_by_place(
 
 def test_sun_script_is_small_and_self_contained() -> None:
     js = SUN_JS
-    assert len(gzip.compress(js.encode(), 9)) < 3500
+    assert len(gzip.compress(js.encode(), 9)) < 9000
     # It asks nothing of anyone: no weather (owner, 2026-12-17).
     assert "fetch(" not in js and "sky.json" not in js and "data-sky" not in js
     for banned in (
@@ -265,6 +267,61 @@ def test_sun_script_sets_the_theme_in_a_page_and_stays_quiet_without_a_place() -
         "run('north','26.73','2026-11-27T16:00:00Z')]))"
     ).replace("PATH", json.dumps(str(STATIC / "sun.js")))
     assert json.loads(_node(page)) == ["light", "dark", None, None]
+
+
+def _city(zone: str) -> dict[str, object] | None:
+    path = json.dumps(str(STATIC / "sun.js"))
+    found: dict[str, object] | None = json.loads(
+        _node(f"console.log(JSON.stringify(require({path}).cityOf({json.dumps(zone)})))")
+    )
+    return found
+
+
+def test_every_time_zone_has_its_main_city() -> None:
+    assert _city("Europe/Lisbon") == {"name": "Lisbon", "lat": 39, "lon": -9}
+    assert _city("America/Argentina/Buenos_Aires") == {"name": "Buenos Aires", "lat": -35, "lon": -58}
+    # an older name, which some browsers still report, gives the city's present one
+    assert _city("Asia/Calcutta") == _city("Asia/Kolkata") == {"name": "Kolkata", "lat": 23, "lon": 88}
+    # no city, no match on part of a name, nothing odd from an odd value
+    for zone in ("UTC", "Etc/GMT-2", "Europe", "Lisbon", ""):
+        assert _city(zone) is None, zone
+    table = SUN_JS[SUN_JS.index("ZONES:begin") : SUN_JS.index("ZONES:end")]
+    entries = re.findall(r"([A-Z][\w+-]*(?:/[\w+-]+)+) (-?[\d.]+) (-?[\d.]+);", table)
+    assert len(entries) > 400
+    assert all(abs(float(lat)) <= 90 and abs(float(lon)) <= 180 for _, lat, lon in entries)
+    zones = {z for z, _, _ in entries}
+    old = re.findall(r"([\w/+-]+)>([\w/+-]+);", table)
+    assert len(old) > 30 and all(new in zones and name not in zones for name, new in old)
+
+
+def test_the_place_follows_the_device() -> None:
+    page = (
+        "const src=require('fs').readFileSync(PATH,'utf8');"
+        "function run(zone,home){const a={'data-lat':'58.38','data-lon':'26.73','data-tz':home};"
+        "const spots=[{textContent:'Tartu'},{textContent:'Tartu'}];let ready=null;"
+        "const el={getAttribute:k=>k in a?a[k]:null,setAttribute:(k,v)=>{a[k]=v}};"
+        "const doc={documentElement:el,addEventListener:(n,f)=>{if(n==='DOMContentLoaded')ready=f},"
+        "querySelectorAll:q=>q==='[data-place]'?spots:[]};"
+        "const D={now:()=>Date.parse('2026-11-27T16:00:00Z')};"
+        "const I={DateTimeFormat:()=>{if(zone==='broken')throw new Error('no');"
+        "return {resolvedOptions:()=>({timeZone:zone})}}};"
+        "new Function('window','Date','module','Intl',src)({document:doc},D,undefined,I);"
+        "if(ready)ready();return [a['data-theme'],...spots.map(s=>s.textContent)]}"
+        "console.log(JSON.stringify([run('Europe/Tallinn','Europe/Tallinn'),"
+        "run('Europe/Lisbon','Europe/Tallinn'),run('America/New_York','Europe/Tallinn'),"
+        "run('UTC','Europe/Tallinn'),run(undefined,'Europe/Tallinn'),run('broken','Europe/Tallinn'),"
+        "run('Europe/Lisbon',null)]))"
+    ).replace("PATH", json.dumps(str(STATIC / "sun.js")))
+    home = ["dark", "Tartu", "Tartu"]  # 18:00 in Tartu, after sunset
+    assert json.loads(_node(page)) == [
+        home,
+        ["light", "Lisbon", "Lisbon"],
+        ["light", "New York", "New York"],
+        home,
+        home,
+        home,
+        home,
+    ]
 
 
 # --------------------------------------------------------------------------- the colour of the sky

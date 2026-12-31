@@ -35,13 +35,13 @@
 <h2>Privacy</h2>
 <p>This site sets no cookies and loads nothing from other servers. Its fonts are served from this site.</p>
 {% if place %}
-<p>It runs one small script, served from this site: it works out where the sun is over {{ place.name }}, shows the day or the night edition to match, and colours the paper after the sky. It stores nothing and sends nothing. With scripts switched off, the page follows your device's light or dark setting.</p>
+<p>It runs one small script, served from this site: it reads which time zone your device is set to, works out where the sun is over that zone's main city, shows the day or the night edition to match, and colours the paper after the sky. It never asks for your location, stores nothing and sends nothing. With scripts switched off, the page follows your device's light or dark setting.</p>
 {% else %}
 <p>It runs no scripts.</p>
 {% endif %}
 <h2>The sky</h2>
 {% if place %}
-<p>The paper takes a little of the colour the sky has over {{ place.name }} at the moment you open a page: blue at a clear noon, rose at sunset, dark at night. It is worked out only from where the sun is, never from the weather. The text keeps the same strong contrast under every sky.</p>
+<p>The paper takes a little of the colour the sky has over <span data-place>{{ place.name }}</span> at the moment you open a page: blue at a clear noon, rose at sunset, dark at night. It is worked out only from where the sun is, never from the weather. The city is the main one of your device's time zone, so when you travel, the paper follows; in the paper's own time zone, or one it does not know, it is {{ place.name }}. The text keeps the same strong contrast under every sky.</p>
 {% else %}
 <p>The paper is plain, and follows your device's light or dark setting.</p>
 {% endif %}
